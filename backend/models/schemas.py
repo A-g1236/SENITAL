@@ -1,0 +1,32 @@
+from pydantic import BaseModel, Field
+from typing import List, Optional, Dict, Any
+
+class ChatMessage(BaseModel):
+    role: str = Field(..., description="The role of the communicator (user, assistant, system)")
+    content: str = Field(..., description="The content of the message")
+
+class ChatCompletionRequest(BaseModel):
+    model: str = Field(..., description="The ID of the model to use (e.g., gpt-4o, claude-3-5-sonnet, gemini-1.5-pro, deepseek-v3)")
+    messages: List[ChatMessage]
+    temperature: Optional[float] = 1.0
+    max_tokens: Optional[int] = None
+    stream: Optional[bool] = False
+
+class ChatCompletionResponse(BaseModel):
+    id: str
+    object: str = "chat.completion"
+    created: int
+    model: str
+    choices: List[Dict[str, Any]]
+    usage: Dict[str, Any]
+    redacted: bool = False
+    redactions: List[str] = []
+
+class CleanRequest(BaseModel):
+    user_prompt: str = Field(..., description="The original prompt to be cleaned")
+    sensitivity_level: int = Field(3, ge=1, le=5, description="Sensitivity level (1-5)")
+
+class CleanResponse(BaseModel):
+    cleaned_prompt: str
+    metadata: Dict[str, str] = Field(..., description="Mapping of [PLACEHOLDER] to original tokens")
+    latency_ms: float

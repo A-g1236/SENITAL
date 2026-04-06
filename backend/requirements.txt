@@ -1,0 +1,14 @@
+fastapi
+uvicorn
+litellm
+presidio-analyzer
+presidio-anonymizer
+spacy
+transformers
+torch
+onnxruntime
+optimum
+accelerate
+redis
+pydantic
+python-dotenv

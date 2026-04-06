@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure AI Gateway | Cyber-DLP Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="logo">
+                <div class="node-icon"></div>
+                <h1>SHIELD<span>.ai</span></h1>
+            </div>
+            <nav>
+                <div class="nav-item active" data-view="dashboard">
+                    <span class="icon">📊</span> Dashboard
+                </div>
+                <div class="nav-item" data-view="redactor">
+                    <span class="icon">✂️</span> Redaction Engine
+                </div>
+                <div class="nav-item" data-view="proxy">
+                    <span class="icon">☁️</span> Multi-Model Proxy
+                </div>
+                <div class="nav-item" data-view="audit">
+                    <span class="icon">📜</span> Audit Logs
+                </div>
+            </nav>
+            <div class="pqc-status">
+                <div class="status-indicator live"></div>
+                <span>PQC-KEM ACTIVE</span>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="content">
+            <header>
+                <div class="header-left">
+                    <h2 id="view-title">Security Overview</h2>
+                    <p id="view-desc">Live monitoring of AI traffic and data loss prevention.</p>
+                </div>
+                <div class="header-right">
+                    <div class="model-pills">
+                        <span class="pill openai">GPT-4o</span>
+                        <span class="pill anthropic">Claude</span>
+                        <span class="pill google">Gemini</span>
+                    </div>
+                </div>
+            </header>
+
+            <div class="dashboard-grid">
+                <!-- Live Intercept Card -->
+                <div class="card intercept-card">
+                    <div class="card-header">
+                        <h3>Live Intercept Feed</h3>
+                        <span class="badge">SECURE TUNNEL</span>
+                    </div>
+                    <div class="intercept-feed" id="live-feed">
+                        <!-- Redaction events will appear here -->
+                    </div>
+                </div>
+
+                <!-- Stats Column -->
+                <div class="stats-column">
+                    <div class="card small-card">
+                        <h4>Leaks Prevented</h4>
+                        <div class="stat-value">1,429</div>
+                        <div class="stat-trend">+12% vs yesterday</div>
+                    </div>
+                    <div class="card small-card">
+                        <h4>Avg Latency</h4>
+                        <div class="stat-value">142ms</div>
+                        <div class="stat-trend">BERT: 18ms</div>
+                    </div>
+                    <div class="card small-card">
+                        <h4>Security Grade</h4>
+                        <div class="stat-value grade">A+</div>
+                        <div class="stat-trend">Standard: NIST FIPS 203</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Model Usage Chart Area (Mock) -->
+            <div class="card chart-card">
+                <div class="card-header">
+                    <h3>Model Distribution & Privacy Efficacy</h3>
+                </div>
+                <div class="mock-chart">
+                    <div class="bar" style="height: 60%;" data-label="OpenAI"></div>
+                    <div class="bar" style="height: 85%;" data-label="Claude"></div>
+                    <div class="bar" style="height: 40%;" data-label="Gemini"></div>
+                    <div class="bar" style="height: 55%;" data-label="DeepSeek"></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Notification system -->
+    <div id="toast-container"></div>
+
+    <script src="dashboard.js"></script>
+</body>
+</html>

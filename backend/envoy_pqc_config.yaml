@@ -1,0 +1,60 @@
+# Envoy Configuration Sidecar for PQC Tunneling
+# This configuration demonstrates the use of Hybrid Post-Quantum Key Exchange (X25519 + ML-KEM)
+# Requires Envoy with OQS (Open Quantum Safe) support enabled.
+
+static_resources:
+  listeners:
+    - name: listener_pqc
+      address:
+        socket_address:
+          address: 0.0.0.0
+          port_value: 443
+      filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              common_tls_context:
+                tls_params:
+                  # Force TLS 1.3 for PQC hybrid key exchange support
+                  tls_minimum_protocol_version: TLSv1_3
+                  tls_maximum_protocol_version: TLSv1_3
+                  # Hybrid Groups: Classical (X25519) + PQC (ML-KEM-768/Kyber)
+                  # Note: Names vary by implementation (e.g., x25519_kyber768)
+                  ecdh_curves: 
+                    - x25519_mlkem768
+                    - x25519
+                tls_certificates:
+                  - certificate_chain: { filename: "/etc/envoy/certs/server.crt" }
+                    private_key: { filename: "/etc/envoy/certs/server.key" }
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ingress_http
+                route_config:
+                  name: local_route
+                  virtual_hosts:
+                    - name: gateway_service
+                      domains: ["*"]
+                      routes:
+                        - match: { prefix: "/" }
+                          route: { cluster: fastapi_service }
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+    - name: fastapi_service
+      connect_timeout: 0.25s
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: fastapi_service
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: 127.0.0.1
+                      port_value: 8000
