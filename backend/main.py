@@ -35,6 +35,10 @@ app.mount("/static", StaticFiles(directory="backend/static"), name="static")
 async def read_root():
     return FileResponse("backend/static/index.html")
 
+@app.get("/employee", include_in_schema=False)
+async def employee_dashboard():
+    return FileResponse("backend/static/employee.html")
+
 @app.get("/health")
 async def health_check():
     return {"status": "operational", "features": ["PQC-Ready", "ML-Hybrid-Redaction"]}
