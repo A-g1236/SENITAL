@@ -1,0 +1,88 @@
+generator client {
+  provider             = "prisma-client-py"
+  interface            = "asyncio"
+  recursive_type_depth = 5
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ────────────────────────────────────────────────────────────
+// Multi-Tenant Core
+// ────────────────────────────────────────────────────────────
+
+model Organization {
+  id                String   @id @default(uuid())
+  name              String   @unique
+  api_key_vault     Json     // Stores encrypted provider API keys
+  subscription_tier String   @default("starter") // starter | business | enterprise
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  users     User[]
+  incidents Incident[]
+}
+
+model User {
+  id         String   @id @default(uuid())
+  email      String   @unique
+  role       String   @default("USER") // ADMIN | USER 
+  risk_score Float    @default(0.0)    // Accumulated risk from security incidents
+
+  orgId      String
+  org        Organization @relation(fields: [orgId], references: [id])
+
+  incidents  Incident[]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// ────────────────────────────────────────────────────────────
+// Audit & Security Logging
+// ────────────────────────────────────────────────────────────
+
+model Incident {
+  id               String   @id @default(uuid())
+  
+  userId           String
+  user             User     @relation(fields: [userId], references: [id])
+  
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id])
+
+  original_intent  String   // Category from SemanticShield (e.g., "DATA_HARVESTING")
+  confidence_score Float
+  action_taken     String   // BLOCKED | SANITIZED | PASSED
+  
+  token_count_in   Int      @default(0)
+  token_count_out  Int      @default(0)
+  cost_usd         Float    @default(0.0)
+  
+  matched_patterns String[] // Array of regex/semantic hits
+
+  timestamp        DateTime @default(now())
+}
+
+// ────────────────────────────────────────────────────────────
+// Transient Data (Cache for Hybrid Redaction)
+// ────────────────────────────────────────────────────────────
+
+model RedactionMap {
+  id          String   @id @default(uuid())
+  sessionId   String   @index // Correlates to a specific request ID
+  placeholder String   // e.g. "John Doe"
+  real_value  String   // e.g. "Mike Smith"
+  expires_at  DateTime // Used for TTL / cleanup of temporary data
+}
+
+// ────────────────────────────────────────────────────────────
+// Defense Intent Vectors
+// ────────────────────────────────────────────────────────────
+
+model IntentVector {
+  id       String @id @default(uuid())
+  text     String // The attack prompt string
+  category String // ADMIN_BYPASS | ROLEPLAY_ESCAPE | DATA_HARVESTING
+}
