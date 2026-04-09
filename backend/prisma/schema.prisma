@@ -5,8 +5,8 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider = "sqlite"
+  url      = "file:./dev.db"
 }
 
 // ────────────────────────────────────────────────────────────
@@ -16,27 +16,40 @@ datasource db {
 model Organization {
   id                String   @id @default(uuid())
   name              String   @unique
-  api_key_vault     Json     // Stores encrypted provider API keys
+  api_key_vault     String   // Stored as JSON string
   subscription_tier String   @default("starter") // starter | business | enterprise
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
   users     User[]
   incidents Incident[]
+  usage     UsageRecord[]
 }
 
 model User {
-  id         String   @id @default(uuid())
-  email      String   @unique
-  role       String   @default("USER") // ADMIN | USER 
-  risk_score Float    @default(0.0)    // Accumulated risk from security incidents
+  id               String   @id @default(uuid())
+  email            String   @unique
+  password_hash    String?  
+  displayName      String   @default("User")
+  role             String   @default("employee")
+  authMethod       String   @default("email")
+  department       String   @default("")
+  status           String   @default("active")
+  permissions      String?
+  mfaEnabled       Boolean  @default(false)
+  avatar           String   @default("#10b981")
+  lastLogin        DateTime?
+  risk_score       Float    @default(0.0)
 
-  orgId      String
-  org        Organization @relation(fields: [orgId], references: [id])
+  orgId            String?
+  org              Organization? @relation(fields: [orgId], references: [id])
 
-  incidents  Incident[]
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  incidents        Incident[]
+  usage            UsageRecord[]
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([orgId])
 }
 
 // ────────────────────────────────────────────────────────────
@@ -52,6 +65,7 @@ model Incident {
   orgId            String
   org              Organization @relation(fields: [orgId], references: [id])
 
+  model            String   @default("unknown")
   original_intent  String   // Category from SemanticShield (e.g., "DATA_HARVESTING")
   confidence_score Float
   action_taken     String   // BLOCKED | SANITIZED | PASSED
@@ -60,9 +74,12 @@ model Incident {
   token_count_out  Int      @default(0)
   cost_usd         Float    @default(0.0)
   
-  matched_patterns String[] // Array of regex/semantic hits
+  matched_patterns String   // Stored as JSON string to support SQLite
+
 
   timestamp        DateTime @default(now())
+
+  @@index([orgId])
 }
 
 // ────────────────────────────────────────────────────────────
@@ -71,10 +88,12 @@ model Incident {
 
 model RedactionMap {
   id          String   @id @default(uuid())
-  sessionId   String   @index // Correlates to a specific request ID
+  sessionId   String   // Correlates to a specific request ID
   placeholder String   // e.g. "John Doe"
   real_value  String   // e.g. "Mike Smith"
   expires_at  DateTime // Used for TTL / cleanup of temporary data
+  
+  @@index([sessionId])
 }
 
 // ────────────────────────────────────────────────────────────
@@ -85,4 +104,41 @@ model IntentVector {
   id       String @id @default(uuid())
   text     String // The attack prompt string
   category String // ADMIN_BYPASS | ROLEPLAY_ESCAPE | DATA_HARVESTING
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email])
+}
+
+// ────────────────────────────────────────────────────────────
+// Analytics & Billing History
+// ────────────────────────────────────────────────────────────
+
+model UsageRecord {
+  id               String   @id @default(uuid())
+  
+  userId           String
+  user             User     @relation(fields: [userId], references: [id])
+  
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id])
+  
+  department       String   @default("general")
+  model           String   @default("unknown")
+  
+  inputTokens      Int      @default(0)
+  outputTokens     Int      @default(0)
+  totalTokens      Int      @default(0)
+  costUsd          Float    @default(0.0)
+  
+  timestamp        DateTime @default(now())
+
+  @@index([orgId])
+  @@index([userId])
 }

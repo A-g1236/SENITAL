@@ -1,32 +1,12 @@
-"""
-Token Attribution & Cost Engine
-================================
-Tracks per-request token usage and calculates spend by model, user, and department.
-Admin can configure cost-per-1k-tokens for each model.
-"""
-
 import time
-import uuid
 import logging
+import json
 from typing import Dict, List, Optional
-from dataclasses import dataclass, field
+from backend.core.db import get_db
 
 logger = logging.getLogger(__name__)
 
-@dataclass
-class TokenUsageRecord:
-    id: str
-    user_id: str
-    org_id: str
-    department: str
-    model: str
-    input_tokens: int
-    output_tokens: int
-    total_tokens: int
-    cost_usd: float
-    timestamp: str
-
-# Default cost-per-1k-tokens for known models (admin-configurable)
+# Default cost-per-1k-tokens for known models
 DEFAULT_MODEL_COSTS: Dict[str, float] = {
     "gpt-4o": 0.005,
     "gpt-4o-mini": 0.00015,
@@ -42,110 +22,121 @@ DEFAULT_MODEL_COSTS: Dict[str, float] = {
     "deepseek-r1": 0.00055,
     "mistral-large": 0.002,
     "mistral-small": 0.0002,
-    "llama-3-70b": 0.0,     # Local = free
-    "llama-3-8b": 0.0,
 }
 
-
 class CostEngine:
-    """Tracks token consumption and calculates API spend across the organization."""
+    """Tracks token consumption persistently via the database UsageRecord table."""
 
     def __init__(self):
-        self.records: List[TokenUsageRecord] = []
         self.model_costs: Dict[str, float] = dict(DEFAULT_MODEL_COSTS)
 
     def set_model_cost(self, model: str, cost_per_1k: float):
-        """Admin sets the cost-per-1k-tokens for a given model."""
         self.model_costs[model] = cost_per_1k
-        logger.info(f"CostEngine: {model} → ${cost_per_1k}/1k tokens")
 
-    def record(
+    async def record(
         self,
         model: str,
         usage: dict,
-        user_id: str = "anonymous",
-        org_id: str = "default",
+        user_id: str,
+        org_id: str,
         department: str = "general",
-    ) -> TokenUsageRecord:
-        """Record a completion's token usage and calculate cost."""
+    ):
+        """Asynchronously record usage in the database."""
         input_tokens = usage.get("prompt_tokens", 0)
         output_tokens = usage.get("completion_tokens", 0)
         total_tokens = usage.get("total_tokens", input_tokens + output_tokens)
 
-        # Lookup cost — normalize model name
+        # Lookup cost 
         model_key = model.lower().replace("/", "-").split(":")[-1]
-        cost_per_1k = self.model_costs.get(model_key, 0.001)  # Default to $0.001 if unknown
+        cost_per_1k = self.model_costs.get(model_key, 0.001)
         cost_usd = (total_tokens / 1000.0) * cost_per_1k
 
-        record = TokenUsageRecord(
-            id=f"tx-{uuid.uuid4().hex[:8]}",
-            user_id=user_id,
-            org_id=org_id,
-            department=department,
-            model=model,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            total_tokens=total_tokens,
-            cost_usd=round(cost_usd, 6),
-            timestamp=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        )
+        try:
+            db = await get_db()
+            await db.usagerecord.create(data={
+                "userId": user_id,
+                "orgId": org_id,
+                "department": department,
+                "model": model,
+                "inputTokens": input_tokens,
+                "outputTokens": output_tokens,
+                "totalTokens": total_tokens,
+                "costUsd": round(cost_usd, 6)
+            })
+            logger.info(f"COST_EVENT_PERSISTED: {model} {total_tokens}tok ${cost_usd:.4f}")
+        except Exception as e:
+            logger.error(f"CostEngine DB Write failed: {e}")
 
-        self.records.append(record)
-        logger.info(f"COST_EVENT: {model} {total_tokens}tok ${cost_usd:.4f}")
-        return record
+    async def get_total_spend(self, org_id: str) -> float:
+        db = await get_db()
+        records = await db.usagerecord.find_many(where={"orgId": org_id})
+        return round(sum(r.costUsd for r in records), 4)
 
-    def get_total_spend(self) -> float:
-        return round(sum(r.cost_usd for r in self.records), 4)
+    async def get_total_tokens(self, org_id: str) -> int:
+        db = await get_db()
+        records = await db.usagerecord.find_many(where={"orgId": org_id})
+        return sum(r.totalTokens for r in records)
 
-    def get_total_tokens(self) -> int:
-        return sum(r.total_tokens for r in self.records)
-
-    def get_spend_by_model(self) -> Dict[str, dict]:
-        by_model: Dict[str, dict] = {}
-        for r in self.records:
+    async def get_spend_by_model(self, org_id: str) -> Dict[str, dict]:
+        db = await get_db()
+        records = await db.usagerecord.find_many(where={"orgId": org_id})
+        by_model = {}
+        for r in records:
             if r.model not in by_model:
                 by_model[r.model] = {"tokens": 0, "cost": 0.0, "requests": 0}
-            by_model[r.model]["tokens"] += r.total_tokens
-            by_model[r.model]["cost"] = round(by_model[r.model]["cost"] + r.cost_usd, 6)
+            by_model[r.model]["tokens"] += r.totalTokens
+            by_model[r.model]["cost"] = round(by_model[r.model]["cost"] + r.costUsd, 6)
             by_model[r.model]["requests"] += 1
         return by_model
 
-    def get_spend_by_department(self) -> Dict[str, dict]:
-        by_dept: Dict[str, dict] = {}
-        for r in self.records:
-            dept = r.department or "unassigned"
-            if dept not in by_dept:
-                by_dept[dept] = {"tokens": 0, "cost": 0.0, "requests": 0}
-            by_dept[dept]["tokens"] += r.total_tokens
-            by_dept[dept]["cost"] = round(by_dept[dept]["cost"] + r.cost_usd, 6)
-            by_dept[dept]["requests"] += 1
+    async def get_spend_by_department(self, org_id: str) -> Dict[str, dict]:
+        db = await get_db()
+        records = await db.usagerecord.find_many(where={"orgId": org_id})
+        by_dept = {}
+        for r in records:
+            if r.department not in by_dept:
+                by_dept[r.department] = {"tokens": 0, "cost": 0.0, "requests": 0}
+            by_dept[r.department]["tokens"] += r.totalTokens
+            by_dept[r.department]["cost"] = round(by_dept[r.department]["cost"] + r.costUsd, 6)
+            by_dept[r.department]["requests"] += 1
         return by_dept
 
-    def get_spend_by_user(self) -> Dict[str, dict]:
-        by_user: Dict[str, dict] = {}
-        for r in self.records:
-            if r.user_id not in by_user:
-                by_user[r.user_id] = {"tokens": 0, "cost": 0.0, "requests": 0}
-            by_user[r.user_id]["tokens"] += r.total_tokens
-            by_user[r.user_id]["cost"] = round(by_user[r.user_id]["cost"] + r.cost_usd, 6)
-            by_user[r.user_id]["requests"] += 1
+    async def get_spend_by_user(self, org_id: str) -> Dict[str, dict]:
+        db = await get_db()
+        records = await db.usagerecord.find_many(where={"orgId": org_id}, include={"user": True})
+        by_user = {}
+        for r in records:
+            u_email = r.user.email if r.user else r.userId
+            if u_email not in by_user:
+                by_user[u_email] = {"tokens": 0, "cost": 0.0, "requests": 0}
+            by_user[u_email]["tokens"] += r.totalTokens
+            by_user[u_email]["cost"] = round(by_user[u_email]["cost"] + r.costUsd, 6)
+            by_user[u_email]["requests"] += 1
         return by_user
 
-    def get_model_costs_table(self) -> Dict[str, float]:
-        return dict(self.model_costs)
-
-    def get_recent_records(self, limit: int = 50) -> List[dict]:
+    async def get_recent_records(self, org_id: str, limit: int = 50) -> List[dict]:
+        db = await get_db()
+        records = await db.usagerecord.find_many(
+            where={"orgId": org_id},
+            order={"timestamp": "desc"},
+            take=limit,
+            include={"user": True}
+        )
         return [
             {
-                "id": r.id, "userId": r.user_id, "orgId": r.org_id,
-                "department": r.department, "model": r.model,
-                "inputTokens": r.input_tokens, "outputTokens": r.output_tokens,
-                "totalTokens": r.total_tokens, "costUsd": r.cost_usd,
-                "timestamp": r.timestamp,
+                "id": r.id, 
+                "userId": r.user.email if r.user else r.userId, 
+                "orgId": r.orgId,
+                "department": r.department, 
+                "model": r.model,
+                "inputTokens": r.inputTokens, 
+                "outputTokens": r.outputTokens,
+                "totalTokens": r.totalTokens, 
+                "costUsd": r.costUsd,
+                "timestamp": r.timestamp.isoformat(),
             }
-            for r in reversed(self.records[-limit:])
+            for r in records
         ]
-
 
 # Singleton
 cost_engine = CostEngine()
