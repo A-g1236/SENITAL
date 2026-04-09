@@ -7,8 +7,10 @@ fine savings across GDPR, HIPAA, PCI-DSS, and SOX frameworks.
 
 import time
 import logging
+import json
 from typing import Dict, List
 from dataclasses import dataclass
+from backend.core.db import get_db
 
 logger = logging.getLogger(__name__)
 
@@ -44,37 +46,34 @@ REGULATION_LABELS = {
 class ComplianceReporter:
     """
     Generates compliance reports by aggregating redaction statistics
-    and calculating estimated fine savings.
+    directly from the database.
     """
 
-    def __init__(self):
-        # Counters: { entity_type: count }
-        self.intercept_counts: Dict[str, int] = {}
-        self.jailbreak_attempts_blocked: int = 0
-        self.high_risk_violations: int = 0
-        self.total_scans: int = 0
-
-    def record_intercept(self, entity_type: str, count: int = 1):
-        """Called by the redaction engine each time it intercepts a PII entity."""
-        normalized = entity_type.upper().replace(" ", "_")
-        self.intercept_counts[normalized] = self.intercept_counts.get(normalized, 0) + count
-        self.total_scans += 1
-
-    def record_jailbreak_block(self):
-        self.jailbreak_attempts_blocked += 1
-        self.high_risk_violations += 1
-
-    def record_high_risk_violation(self):
-        self.high_risk_violations += 1
-
-    def generate_compliance_report(self) -> dict:
+    async def generate_compliance_report(self, org_id: str) -> dict:
         """
-        Produces a full compliance report with ROI estimations.
+        Produces a full compliance report with ROI estimations from the Incident table.
         """
+        db = await get_db()
+        incidents = await db.incident.find_many(where={"orgId": org_id})
+        
+        counts = {}
+        jailbreaks = 0
+        high_risk = 0
+        
+        for inc in incidents:
+            if "BLOCKED" in inc.action_taken:
+                jailbreaks += 1
+            if inc.action_taken in ["BLOCKED", "REDACTED"]:
+                high_risk += 1
+            
+            entities = json.loads(inc.matched_patterns) if inc.matched_patterns else []
+            for ent in entities:
+                counts[ent] = counts.get(ent, 0) + 1
+
         entity_breakdown = []
         savings_by_regulation = {"gdpr": 0.0, "hipaa": 0.0, "pci_dss": 0.0, "sox": 0.0}
 
-        for entity_type, count in sorted(self.intercept_counts.items(), key=lambda x: -x[1]):
+        for entity_type, count in sorted(counts.items(), key=lambda x: -x[1]):
             fines = FINE_MATRIX.get(entity_type, {"gdpr": 10_000, "hipaa": 5_000, "pci_dss": 0, "sox": 0})
             
             row = {
@@ -91,17 +90,17 @@ class ComplianceReporter:
             entity_breakdown.append(row)
 
         total_savings = sum(savings_by_regulation.values())
-        total_intercepts = sum(self.intercept_counts.values())
+        total_intercepts = sum(counts.values())
 
-        report = {
+        return {
             "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "reportVersion": "2.0",
             "summary": {
-                "totalScans": self.total_scans,
+                "totalScans": len(incidents),
                 "totalPiiIntercepted": total_intercepts,
-                "uniqueEntityTypes": len(self.intercept_counts),
-                "jailbreakAttemptsBlocked": self.jailbreak_attempts_blocked,
-                "highRiskViolations": self.high_risk_violations,
+                "uniqueEntityTypes": len(counts),
+                "jailbreakAttemptsBlocked": jailbreaks,
+                "highRiskViolations": high_risk,
                 "estimatedTotalSavings": total_savings,
                 "formattedSavings": f"${total_savings:,.0f}",
             },
@@ -117,46 +116,18 @@ class ComplianceReporter:
             "riskScore": self._calculate_risk_score(total_intercepts),
         }
 
-        logger.info(f"COMPLIANCE_REPORT: {total_intercepts} intercepts, ${total_savings:,.0f} estimated savings")
-        return report
-
     def _calculate_risk_score(self, total_intercepts: int) -> dict:
-        """Enterprise risk score (0-100). Higher = more risk was successfully mitigated."""
-        if total_intercepts == 0:
-            return {"score": 0, "grade": "N/A", "label": "No traffic processed"}
-        
-        # Score based on volume of intercepts
         raw = min(total_intercepts * 2, 100)
-        
-        if raw >= 80:
-            grade, label = "A+", "Critical risk mitigated"
-        elif raw >= 60:
-            grade, label = "A", "High risk mitigated"
-        elif raw >= 40:
-            grade, label = "B", "Moderate risk mitigated"
-        elif raw >= 20:
-            grade, label = "C", "Low risk activity"
-        else:
-            grade, label = "D", "Minimal activity"
-
+        if total_intercepts == 0: grade, label = "D", "Minimal activity"
+        elif raw >= 80: grade, label = "A+", "Critical risk mitigated"
+        elif raw >= 60: grade, label = "A", "High risk mitigated"
+        else: grade, label = "B", "Protecting organization"
         return {"score": raw, "grade": grade, "label": label}
 
-    def get_summary_stats(self) -> dict:
-        """Lightweight summary for the dashboard."""
-        total = sum(self.intercept_counts.values())
-        total_savings = 0.0
-        for entity_type, count in self.intercept_counts.items():
-            fines = FINE_MATRIX.get(entity_type, {"gdpr": 10_000, "hipaa": 5_000, "pci_dss": 0, "sox": 0})
-            total_savings += sum(count * f for f in fines.values())
-
-        return {
-            "totalIntercepted": total,
-            "jailbreakBlocked": self.jailbreak_attempts_blocked,
-            "highRiskViolations": self.high_risk_violations,
-            "estimatedSavings": total_savings,
-            "formattedSavings": f"${total_savings:,.0f}",
-        }
-
+    async def get_summary_stats(self, org_id: str) -> dict:
+        """Lightweight summary for the dashboard cards."""
+        report = await self.generate_compliance_report(org_id)
+        return report["summary"]
 
 # Singleton
 compliance_reporter = ComplianceReporter()

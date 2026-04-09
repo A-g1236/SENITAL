@@ -39,3 +39,22 @@ class CleanResponse(BaseModel):
     cleaned_prompt: str
     metadata: Dict[str, str] = Field(..., description="Mapping of [PLACEHOLDER] to original tokens")
     latency_ms: float
+
+# ── MANAGEMENT SCHEMAS ──
+
+class UserCreate(BaseModel):
+    email: str
+    displayName: str = "New User"
+    role: str = "employee"
+    department: str = ""
+    authMethod: str = "email"
+    permissions: Dict[str, Any] = {}
+
+class UserUpdate(BaseModel):
+    id: str
+    displayName: Optional[str] = None
+    role: Optional[str] = None
+    status: Optional[str] = None
+    department: Optional[str] = None
+    mfaEnabled: Optional[bool] = None
+    permissions: Optional[Dict[str, Any]] = None
