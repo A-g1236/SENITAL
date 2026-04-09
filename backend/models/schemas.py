@@ -5,6 +5,15 @@ class ChatMessage(BaseModel):
     role: str = Field(..., description="The role of the communicator (user, assistant, system)")
     content: str = Field(..., description="The content of the message")
 
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    role: str
+
 class ChatCompletionRequest(BaseModel):
     model: str = Field(..., description="The ID of the model to use (e.g., gpt-4o, claude-3-5-sonnet, gemini-1.5-pro, deepseek-v3)")
     messages: List[ChatMessage]

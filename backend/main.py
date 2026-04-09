@@ -4,7 +4,7 @@ from fastapi import FastAPI, Depends, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
-from backend.models.schemas import ChatCompletionRequest, ChatCompletionResponse, CleanRequest, CleanResponse
+from backend.models.schemas import ChatCompletionRequest, ChatCompletionResponse, CleanRequest, CleanResponse, LoginRequest, TokenResponse
 from backend.services.proxy import proxy_service
 from backend.services.redaction import hybrid_redactor
 from backend.core.security import role_required, Role
@@ -33,11 +33,38 @@ app.mount("/static", StaticFiles(directory="backend/static"), name="static")
 
 @app.get("/", include_in_schema=False)
 async def read_root():
+    return FileResponse("backend/static/login.html")
+
+@app.get("/dashboard", include_in_schema=False)
+async def admin_dashboard():
     return FileResponse("backend/static/index.html")
 
 @app.get("/employee", include_in_schema=False)
 async def employee_dashboard():
     return FileResponse("backend/static/employee.html")
+
+@app.get("/style.css", include_in_schema=False)
+async def style_css():
+    return FileResponse("backend/static/style.css")
+
+@app.get("/dashboard.js", include_in_schema=False)
+async def dashboard_js():
+    return FileResponse("backend/static/dashboard.js")
+
+@app.post("/api/login", response_model=TokenResponse)
+async def login(request: LoginRequest):
+    username = request.username.lower()
+    if request.password != "password":
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    if username == "admin":
+        return TokenResponse(access_token="owner-token", role="org_owner")
+    elif username == "manager":
+        return TokenResponse(access_token="mgr-token", role="manager")
+    elif username == "employee":
+        return TokenResponse(access_token="emp-token", role="employee")
+    else:
+        raise HTTPException(status_code=401, detail="Unknown user")
 
 @app.get("/health")
 async def health_check():
