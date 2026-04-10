@@ -1,10 +1,13 @@
 import os
+import logging
 from fastapi import Request, Depends, HTTPException, Security
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import jwt, JWTError
 from enum import Enum
 from typing import List, Optional
 from pydantic import BaseModel
+
+_sec_logger = logging.getLogger(__name__)
 
 class UserSession(BaseModel):
     id: str
@@ -25,6 +28,14 @@ try:
 except FileNotFoundError:
     # No RSA keys found — fall back to HMAC so auth still works
     _fallback_secret = os.getenv("JWT_SECRET", "shield-ai-dev-secret-change-in-production")
+    _DEFAULT_INSECURE_SECRET = "shield-ai-dev-secret-change-in-production"
+    if _fallback_secret == _DEFAULT_INSECURE_SECRET:
+        _sec_logger.error(
+            "SECURITY WARNING: Running with the default insecure JWT secret. "
+            "Set the JWT_SECRET environment variable to a strong random value, "
+            "or generate RSA keys at backend/private_key.pem and backend/public_key.pem. "
+            "This configuration is UNSAFE for production."
+        )
     PRIVATE_KEY = _fallback_secret
     PUBLIC_KEY = _fallback_secret
     ALGORITHM = "HS256"

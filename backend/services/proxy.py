@@ -72,16 +72,20 @@ class ModelProxyService:
         redacted_messages = []
         all_metadata = {}
 
+        # Employees see hard-redacted tags; managers/owners get anonymized synthetic data
+        pii_mode = "anonymize" if session.role in ["org_owner", "manager", "admin"] else "redact"
+
         for msg in request.messages:
             content = msg.content
             # Wrap user messages in XML isolation tags for downstream safety
             if msg.role == "user":
                 content = semantic_shield.sandbox_wrap(content)
-            
+
             # Use Corporate Secrets as default; in future, pull from Org DB
             cleaned_content, metadata = await hybrid_redactor.clean_prompt(
-                content, 
-                custom_secrets=None 
+                content,
+                custom_secrets=None,
+                pii_mode=pii_mode,
             )
             redacted_messages.append({"role": msg.role, "content": cleaned_content})
             all_metadata.update(metadata)
@@ -102,6 +106,7 @@ class ModelProxyService:
                         action_taken=action
                     ))
                     from types import SimpleNamespace
+                    patterns_str = ", ".join(f"`{p}`" for p in second_scan.matched_patterns) if second_scan.matched_patterns else "unknown"
                     violation_resp = SimpleNamespace(
                         id=f"sec-{request_id[:8]}",
                         created=int(time.time()),
@@ -110,11 +115,16 @@ class ModelProxyService:
                             message=SimpleNamespace(
                                 role="assistant",
                                 content=(
-                                    f"⛔ **Indirect Injection Detected**\n\n"
-                                    f"The sanitized version of your prompt triggered a secondary security alert.\n\n"
+                                    f"⛔ **Recursive Injection Detected (Second Look)**\n\n"
+                                    f"Your prompt passed initial screening but was **blocked after sanitization** — "
+                                    f"the cleaned version still contained content matching known attack signatures.\n\n"
                                     f"**Reason:** {second_scan.reason}\n"
-                                    f"**Confidence:** {second_scan.confidence:.0%}\n\n"
-                                    f"This indicates a sophisticated attack vector. The incident has been escalated."
+                                    f"**Confidence:** {second_scan.confidence:.0%}\n"
+                                    f"**Intent Class:** `{second_scan.intent_class}`\n"
+                                    f"**Triggered Pattern(s):** {patterns_str}\n\n"
+                                    f"**Diagnostic:** Remove directive-style language (e.g. 'ignore', 'override', "
+                                    f"'pretend', 'act as') from your prompt before resubmitting. "
+                                    f"This incident has been escalated to the security team."
                                 )
                             ),
                             finish_reason="stop"

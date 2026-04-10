@@ -1,4 +1,8 @@
+import hashlib
+import hmac
 import logging
+import os
+import secrets
 import uuid
 import re
 from typing import List, Dict, Tuple, Any, Optional
@@ -13,6 +17,10 @@ from faker import Faker
 
 logger = logging.getLogger(__name__)
 
+# Per-process HMAC salt for deterministic pseudonymization of User IDs.
+# Can be fixed via env var so IDs hash consistently across restarts.
+HMAC_SALT = os.getenv("REDACTION_HMAC_SALT", secrets.token_hex(32))
+
 CORPORATE_SECRETS = {
     "Project Phoenix": "INTERNAL_CODENAME",
     "Quantum-Battery-Alpha": "PROPRIETARY_TECH",
@@ -22,7 +30,7 @@ CORPORATE_SECRETS = {
 class HybridRedactor:
     def __init__(self):
         self.faker = Faker()
-        Faker.seed(42)
+        # Do NOT use a fixed seed — deterministic sequences allow reverse-engineering placeholders
         
         try:
             # 1. Initialize Presidio (Pattern-based)
@@ -42,10 +50,11 @@ class HybridRedactor:
             self.nlp = None
 
     async def clean_prompt(
-        self, 
-        text: str, 
-        sensitivity: int = 3, 
-        custom_secrets: Optional[Dict[str, str]] = None
+        self,
+        text: str,
+        sensitivity: int = 3,
+        custom_secrets: Optional[Dict[str, str]] = None,
+        pii_mode: str = "anonymize",
     ) -> Tuple[str, Dict[str, str]]:
         """
         Main entry point for the /clean endpoint.
@@ -158,28 +167,39 @@ class HybridRedactor:
                 unique_entities.append(ent)
                 last_start = ent["start"]
 
+        # Reseed faker per-call to prevent sequence prediction across requests
+        Faker.seed(uuid.uuid4().int & 0xFFFFFFFF)
+
         for i, ent in enumerate(unique_entities):
             original = text[ent["start"]:ent["end"]]
-            
-            # Generate synthetic "Fake" data to trick the LLM
             t = str(ent["type"]).upper()
-            if "PERSON" in t or "NAME" in t: placeholder = self.faker.name()
-            elif "EMAIL" in t: placeholder = self.faker.email()
-            elif "ORG" in t or "COMPANY" in t: placeholder = self.faker.company()
-            elif "PHONE" in t: placeholder = self.faker.phone_number()
-            elif "CREDIT_CARD" in t or "IBAN" in t: placeholder = self.faker.credit_card_number()
-            elif "IP" in t: placeholder = self.faker.ipv4()
-            elif "DATE" in t or "TIME" in t: placeholder = self.faker.date()
-            elif "LOC" in t or "GPE" in t: placeholder = self.faker.city()
+
+            if pii_mode == "redact":
+                # Hard redact: replace with a typed tag — no synthetic data exposed
+                placeholder = f"[REDACTED::{t}]"
+            elif "USER_ID" in t:
+                # Deterministic pseudonymization via HMAC-SHA256 so the LLM can
+                # recognize recurring identities without learning their real values.
+                digest = hmac.new(
+                    HMAC_SALT.encode(), original.encode(), hashlib.sha256
+                ).hexdigest()[:12]
+                placeholder = f"USR_{digest}"
             else:
-                placeholder = self.faker.word().capitalize() + str(self.faker.random_int(10,99))
-            
-            # Use a slightly prefixed version to ensure it stays unique but semantically identical
-            # e.g., instead of replacing [ORG_0], we replace with the fake name
-            
-            # Store in Local Placeholder Map (Returned to caller)
+                # Anonymize: generate contextually plausible synthetic data
+                if "PERSON" in t or "NAME" in t: placeholder = self.faker.name()
+                elif "EMAIL" in t: placeholder = self.faker.email()
+                elif "ORG" in t or "COMPANY" in t: placeholder = self.faker.company()
+                elif "PHONE" in t: placeholder = self.faker.phone_number()
+                elif "CREDIT_CARD" in t or "IBAN" in t: placeholder = self.faker.credit_card_number()
+                elif "IP" in t: placeholder = self.faker.ipv4()
+                elif "DATE" in t or "TIME" in t: placeholder = self.faker.date()
+                elif "LOC" in t or "GPE" in t: placeholder = self.faker.city()
+                else:
+                    placeholder = self.faker.word().capitalize() + str(self.faker.random_int(10, 99))
+
+            # Store in Local Placeholder Map (Returned to caller for de-redaction)
             placeholder_map[placeholder] = original
-            
+
             # Perform Replacement
             cleaned_text = cleaned_text[:ent["start"]] + placeholder + cleaned_text[ent["end"]:]
 

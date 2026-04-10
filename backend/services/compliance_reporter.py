@@ -124,6 +124,11 @@ class ComplianceReporter:
         else: grade, label = "B", "Protecting organization"
         return {"score": raw, "grade": grade, "label": label}
 
+    def record_jailbreak_block(self):
+        """No-op: jailbreak blocks are persisted in the Incident table via action_taken.
+        This method exists for call-site compatibility in proxy.py."""
+        pass
+
     async def get_summary_stats(self, org_id: str) -> dict:
         """Lightweight summary for the dashboard cards."""
         report = await self.generate_compliance_report(org_id)
