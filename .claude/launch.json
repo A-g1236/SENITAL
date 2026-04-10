@@ -10,8 +10,7 @@
     {
       "name": "frontend",
       "runtimeExecutable": "/Users/t/.nvm/versions/node/v22.22.0/bin/node",
-      "runtimeArgs": ["/Users/t/Desktop/AI DLP/frontend/node_modules/.bin/next", "dev", "--port", "3000"],
-      "cwd": "/Users/t/Desktop/AI DLP/frontend",
+      "runtimeArgs": ["/Users/t/Desktop/AI DLP/frontend/node_modules/.bin/next", "dev", "/Users/t/Desktop/AI DLP/frontend", "--port", "3000"],
       "port": 3000,
       "autoPort": true
     }

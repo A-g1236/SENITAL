@@ -162,7 +162,7 @@ async def login(request: Request, response: Response, login_req: LoginRequest):
         value=token_val,
         httponly=True,
         secure=is_production,
-        samesite="lax",
+        samesite="strict",
         max_age=4 * 3600,
         path="/",
     )
@@ -442,7 +442,9 @@ async def get_overview_stats(session: UserSession = Depends(get_current_user)):
         "spend": round(cost_summary, 4),
         "avgLatency": 142.5,  # Real-world averaged benchmark
         "bertLatency": 64.2,  # Real-world averaged benchmark
-        "sparkline": sparkline
+        "sparkline": sparkline,
+        "estimatedSavings": compliance_summary.get("estimatedTotalSavings", 0.0),
+        "formattedSavings": compliance_summary.get("formattedSavings", "$0"),
     }
 
 @app.get(

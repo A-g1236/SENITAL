@@ -100,3 +100,53 @@ def pqc_wrap_request(payload: bytes) -> tuple[bytes, bytes]:
 | GDPR Art. 32 | State-of-the-art encryption | AES-256-GCM + ML-KEM |
 | HIPAA § 164.312 | Encryption of PHI in transit | Double-envelope |
 | PCI-DSS 4.0 | Strong cryptography for cardholder data | AES-256-GCM |
+
+---
+
+### 6. Hardware KEM Acceleration
+
+ML-KEM-768 encapsulation/decapsulation is computationally heavier than RSA or ECDH, especially under high throughput. This section documents the hardware acceleration roadmap.
+
+#### 6.1 Intel QAT (QuickAssist Technology)
+
+**Target hardware:** Intel Xeon Scalable (Ice Lake / Sapphire Rapids) with QAT PCIe cards (e.g., QAT8950).
+
+**Integration path:**
+- Use the OpenSSL QAT Engine (`intel-ipsec-mb` + `QAT_Engine`) to offload symmetric and KEM operations.
+- `liboqs` ML-KEM backend can delegate AES-256-GCM (used in the double-envelope) to QAT while keeping ML-KEM key generation on-CPU.
+- Estimated throughput improvement: **3–5× over software-only** for AES-GCM at 10 Gbps+ line rates.
+
+**Implementation steps:**
+1. Install QAT kernel driver and firmware on the gateway host.
+2. Build OpenSSL 3.x with `--enable-ktls` and QAT engine provider.
+3. Set `OPENSSL_CONF` to load the QAT provider before the default.
+4. Benchmark with `openssl speed -engine qat aes-256-gcm` and compare against software.
+
+#### 6.2 ARM CryptoCell-315 (Mobile / Edge Deployments)
+
+**Target hardware:** ARM Cortex-A series SoCs with CryptoCell-315 (e.g., NXP i.MX 8, Raspberry Pi Compute Module 4 via CM4).
+
+**Integration path:**
+- Use ARM's `cc_lib` (CryptoCell Security Library) via the PSA Crypto API (`mbedtls` 3.x with CryptoCell backend).
+- SHA-256 and AES-GCM operations are hardware-accelerated; ML-KEM lattice ops remain software (no current CryptoCell native support).
+- Estimated throughput improvement: **2–3× for AES-GCM** on constrained edge nodes.
+
+**Implementation steps:**
+1. Enable CryptoCell in the device tree or platform configuration.
+2. Build `mbedtls` with `MBEDTLS_PSA_CRYPTO_DRIVERS` and the `cc3xx` driver.
+3. Validate with `mbedtls/programs/test/benchmark` targeting `aes_gcm`.
+
+#### 6.3 Throughput Targets
+
+| Deployment Tier | Target | Acceleration |
+|-----------------|--------|-------------|
+| Cloud gateway (Xeon + QAT) | ≥ 50,000 req/s (AES-GCM) | Intel QAT PCIe |
+| On-prem mid-tier (CPU only) | ≥ 5,000 req/s | AVX-512 software AES-NI |
+| Edge / mobile (ARM) | ≥ 500 req/s | CryptoCell-315 |
+
+#### 6.4 Rollout Sequence
+
+1. **Phase 1 (Now):** Software-only `liboqs` ML-KEM-768 — functional correctness baseline.
+2. **Phase 2 (Q3 2026):** Enable AES-NI + AVX-512 paths in `liboqs` for mid-tier servers.
+3. **Phase 3 (Q4 2026):** QAT engine integration for cloud gateway AES-GCM offload.
+4. **Phase 4 (2027):** Evaluate hardware ML-KEM acceleration as silicon vendors (Intel, ARM) ship native lattice-crypto co-processors.
