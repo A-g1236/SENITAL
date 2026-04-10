@@ -3,7 +3,7 @@ uvicorn
 litellm
 presidio-analyzer
 presidio-anonymizer
-spacy
+# spacy
 transformers
 torch
 onnxruntime

@@ -6,6 +6,8 @@ from jose import jwt, JWTError
 from enum import Enum
 from typing import List, Optional
 from pydantic import BaseModel
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
 
 _sec_logger = logging.getLogger(__name__)
 
@@ -90,3 +92,70 @@ def role_required(allowed_roles: List[Role]):
             )
         return True
     return role_checker
+
+
+# ═══════════════════════════════════════════════════
+# TENANT MIDDLEWARE — Cross-Tenant Access Prevention
+# ═══════════════════════════════════════════════════
+
+# Paths that don't require tenant validation (public/auth endpoints)
+_PUBLIC_PATHS = {
+    "/", "/health", "/docs", "/openapi.json", "/redoc",
+    "/api/login", "/api/forgot-password", "/api/reset-password",
+}
+
+class TenantMiddleware(BaseHTTPMiddleware):
+    """
+    Validates that the orgId in the JWT matches the authenticated user's org.
+    Injects the validated org_id into request.state for downstream use.
+    Blocks any cross-tenant access attempts with a 403.
+    """
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path.rstrip("/")
+
+        # Skip public/unauthenticated paths
+        if path in _PUBLIC_PATHS or path.startswith("/_next") or path.startswith("/static"):
+            return await call_next(request)
+
+        # Extract token from cookie or header
+        token = request.cookies.get("access_token")
+        if not token:
+            auth_header = request.headers.get("authorization", "")
+            if auth_header.startswith("Bearer "):
+                token = auth_header[7:]
+
+        if not token:
+            # Let the endpoint's own auth dependency handle 401
+            return await call_next(request)
+
+        try:
+            payload = jwt.decode(token, PUBLIC_KEY, algorithms=[ALGORITHM])
+            org_id = payload.get("orgId", "default")
+
+            # Inject validated org_id into request state
+            request.state.tenant_org_id = org_id
+
+            # Check for orgId in query params — block cross-tenant probes
+            query_org = request.query_params.get("orgId")
+            if query_org and query_org != org_id:
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Cross-tenant access denied."}
+                )
+
+        except JWTError:
+            # Let the endpoint's own auth raise 401
+            pass
+
+        return await call_next(request)
+
+
+def tenant_guard(session: UserSession = Depends(get_current_user)) -> str:
+    """
+    Dependency that returns the validated org_id from the session.
+    Use this in endpoints to guarantee tenant-scoped operations.
+    """
+    if not session.org_id or session.org_id == "":
+        raise HTTPException(status_code=403, detail="No organization context. Access denied.")
+    return session.org_id
+

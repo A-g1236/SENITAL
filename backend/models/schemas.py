@@ -13,6 +13,18 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     role: str
+    orgId: str = "default"
+
+class OrgProvisionRequest(BaseModel):
+    org_name: str
+    admin_email: str
+    admin_password: str
+
+class OrgProvisionResponse(BaseModel):
+    org_id: str
+    org_name: str
+    admin_email: str
+    message: str = "Organization provisioned successfully"
 
 class ChatCompletionRequest(BaseModel):
     model: str = Field(..., description="The ID of the model to use (e.g., gpt-4o, claude-3-5-sonnet, gemini-1.5-pro, deepseek-v3)")

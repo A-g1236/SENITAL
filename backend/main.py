@@ -12,7 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.models.schemas import (
     ChatCompletionRequest, ChatCompletionResponse, 
     CleanRequest, CleanResponse, LoginRequest, TokenResponse,
-    UserCreate, UserUpdate
+    UserCreate, UserUpdate,
+    OrgProvisionRequest, OrgProvisionResponse
 )
 from backend.services.proxy import proxy_service
 from backend.services.redaction import hybrid_redactor
@@ -20,7 +21,7 @@ from backend.services.semantic_shield import semantic_shield
 from backend.services.cost_engine import cost_engine
 from backend.services.compliance_reporter import compliance_reporter
 from backend.services.email_service import email_service
-from backend.core.security import role_required, Role
+from backend.core.security import role_required, Role, TenantMiddleware, tenant_guard
 from pydantic import BaseModel
 import bcrypt
 from backend.core.db import get_db, connect_db, disconnect_db
@@ -31,7 +32,7 @@ from slowapi.errors import RateLimitExceeded
 from fastapi import Response, Request
 from jose import jwt
 from datetime import datetime, timedelta
-from backend.core.security import PRIVATE_KEY, ALGORITHM, get_current_user_roles, UserSession, get_current_user
+from backend.core.security import PRIVATE_KEY, ALGORITHM, get_current_user_roles, UserSession, get_current_user, PUBLIC_KEY
 
 def hash_password(password: str) -> str:
     salt = bcrypt.gensalt()
@@ -63,6 +64,9 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
 )
+
+# ═══ TENANT ISOLATION MIDDLEWARE ═══
+app.add_middleware(TenantMiddleware)
 
 @app.on_event("startup")
 async def startup_event():
@@ -167,11 +171,20 @@ async def login(request: Request, response: Response, login_req: LoginRequest):
         path="/",
     )
     
-    return TokenResponse(access_token="cookie-set", role=user.role)
+    return TokenResponse(access_token="cookie-set", role=user.role, orgId=user.orgId or "default")
 
 @app.get("/api/verify")
 async def verify_session(session: UserSession = Depends(get_current_user)):
-    return {"role": session.role.value, "email": session.email}
+    # Include orgId in verify response for frontend tenant context
+    org_name = "Default Org"
+    try:
+        db = await get_db()
+        org = await db.organization.find_first(where={"id": session.org_id})
+        if org and hasattr(org, 'name'):
+            org_name = org.name
+    except:
+        pass
+    return {"role": session.role.value, "email": session.email, "orgId": session.org_id, "orgName": org_name}
 
 
 
@@ -506,7 +519,10 @@ async def get_v1_incidents(session: UserSession = Depends(get_current_user)):
     # The frontend expects 'incidents' key
     return {"incidents": logs}
 
-@app.get("/api/v1/keys")
+@app.get(
+    "/api/v1/keys",
+    dependencies=[Depends(role_required([Role.ORG_OWNER, Role.MANAGER]))]
+)
 async def get_api_keys(session: UserSession = Depends(get_current_user)):
     db = await get_db()
     org = await db.organization.find_first(where={"id": session.org_id})
@@ -571,6 +587,87 @@ async def get_private_llms(session: UserSession = Depends(get_current_user)):
             "model": "bert-large-cased-finetuned-conll03"
         }
     ]}
+
+# ═══════════════════════════════════════════════════
+# ORGANIZATION PROVISIONING — Multi-Tenant Isolation
+# ═══════════════════════════════════════════════════
+
+@app.post(
+    "/api/v1/orgs/provision",
+    response_model=OrgProvisionResponse,
+    dependencies=[Depends(role_required([Role.ORG_OWNER]))]
+)
+async def provision_organization(body: OrgProvisionRequest, session: UserSession = Depends(get_current_user)):
+    """
+    Creates a new cryptographically-isolated Organization with a unique UUID.
+    Generates an initial org_owner admin user linked exclusively to this new org.
+    Only accessible to existing org_owners (super-admin provisioning).
+    """
+    db = await get_db()
+
+    # Check for duplicate org name
+    existing_org = await db.organization.find_first(where={"name": body.org_name})
+    if existing_org:
+        raise HTTPException(status_code=409, detail="Organization name already exists")
+
+    # Check for duplicate admin email
+    existing_user = await db.user.find_first(where={"email": body.admin_email.lower()})
+    if existing_user:
+        raise HTTPException(status_code=409, detail="Admin email already registered")
+
+    # Create the new organization with an empty encrypted vault
+    new_org = await db.organization.create(data={
+        "name": body.org_name,
+        "api_key_vault": json.dumps({}),
+        "subscription_tier": "starter"
+    })
+
+    # Create the initial admin user for this org
+    hashed_pw = hash_password(body.admin_password)
+    new_admin = await db.user.create(data={
+        "email": body.admin_email.lower(),
+        "password_hash": hashed_pw,
+        "displayName": f"{body.org_name} Admin",
+        "role": "org_owner",
+        "orgId": new_org.id,
+        "status": "active",
+        "permissions": json.dumps({
+            "canAccessChat": True,
+            "canManageUsers": True,
+            "canViewAuditLogs": True
+        })
+    })
+
+    logger.info(f"ORG_PROVISIONED: {new_org.id} ({body.org_name}) — Admin: {body.admin_email}")
+
+    return OrgProvisionResponse(
+        org_id=new_org.id,
+        org_name=body.org_name,
+        admin_email=body.admin_email.lower()
+    )
+
+@app.get(
+    "/api/v1/org",
+    dependencies=[Depends(role_required([Role.ORG_OWNER, Role.MANAGER]))]
+)
+async def get_org_details(session: UserSession = Depends(get_current_user)):
+    """Returns the current user's organization details."""
+    db = await get_db()
+    org = await db.organization.find_first(where={"id": session.org_id})
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization not found")
+    
+    user_count = len(await db.user.find_many(where={"orgId": session.org_id}))
+    incident_count = len(await db.incident.find_many(where={"orgId": session.org_id}))
+    
+    return {
+        "id": org.id,
+        "name": org.name if hasattr(org, 'name') else "Organization",
+        "subscriptionTier": org.subscription_tier if hasattr(org, 'subscription_tier') else "starter",
+        "userCount": user_count,
+        "incidentCount": incident_count,
+        "createdAt": org.createdAt.isoformat() if hasattr(org, 'createdAt') and org.createdAt else "",
+    }
 
 if __name__ == "__main__":
     import uvicorn

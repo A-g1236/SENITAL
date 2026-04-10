@@ -21,9 +21,10 @@ model Organization {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  users        User[]
-  incidents    Incident[]
-  usageRecords UsageRecord[]
+  users         User[]
+  incidents     Incident[]
+  usageRecords  UsageRecord[]
+  redactionMaps RedactionMap[]
 }
 
 model User {
@@ -119,10 +120,16 @@ model PasswordResetToken {
 
 model RedactionMap {
   id          String   @id @default(uuid())
-  sessionId   String   @index // Correlates to a specific request ID
+  sessionId   String   // Correlates to a specific request ID
   placeholder String   // e.g. "John Doe"
   real_value  String   // e.g. "Mike Smith"
   expires_at  DateTime // Used for TTL / cleanup of temporary data
+
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id])
+
+  @@index([sessionId])
+  @@index([orgId])
 }
 
 // ────────────────────────────────────────────────────────────

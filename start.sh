@@ -36,14 +36,14 @@ check_port $FRONTEND_PORT
 # ── 2. DEPENDENCY VERIFICATION ──
 touch backend/__init__.py backend/services/__init__.py backend/models/__init__.py backend/core/__init__.py
 
-if [ ! -d "backend/venv" ]; then
-    echo -e "${RED}❌ Error: Backend virtual environment not found at backend/venv${NC}"
+if [ ! -d ".venv" ]; then
+    echo -e "${RED}❌ Error: Backend virtual environment not found at .venv${NC}"
     exit 1
 fi
 
 # ── 3. START BACKEND ──
 echo -e "🚀 ${BOLD}Starting Secure Backend...${NC} (Port $BACKEND_PORT)"
-./backend/venv/bin/python3 -m uvicorn backend.main:app --host 0.0.0.0 --port $BACKEND_PORT --log-level warning > /dev/null 2>&1 &
+./.venv/bin/python3 -m uvicorn backend.main:app --host 0.0.0.0 --port $BACKEND_PORT --log-level warning > /dev/null 2>&1 &
 BACKEND_PID=$!
 
 # Wait for backend health

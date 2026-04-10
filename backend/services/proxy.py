@@ -39,7 +39,8 @@ class ModelProxyService:
                         entities=scan_result.matched_patterns or [],
                         session=session,
                         usage={"total_tokens": 0, "prompt_tokens": 0, "completion_tokens": 0},
-                        action_taken=action
+                        action_taken=action,
+                        original_intent=msg.content
                     ))
                     from types import SimpleNamespace
                     layers_str = " → ".join(scan_result.layers_triggered) if scan_result.layers_triggered else "HEURISTIC"
@@ -67,6 +68,16 @@ class ModelProxyService:
                         usage={"total_tokens": 0, "prompt_tokens": 0, "completion_tokens": 0}
                     )
                     return self._build_response(violation_resp, request.model, scan_result.matched_patterns)
+                elif scan_result.risk_level in ["high", "medium"]:
+                    # Log flagged but allowed prompts
+                    asyncio.create_task(self._db_audit_log(
+                        request_id=request_id, model=request.model,
+                        entities=scan_result.matched_patterns or [],
+                        session=session,
+                        usage={"total_tokens": 0, "prompt_tokens": 0, "completion_tokens": 0},
+                        action_taken="FLAGGED",
+                        original_intent=msg.content
+                    ))
 
         # ═══ STEP 1: PRE-PROCESSING — XML Sandbox + Redaction ═══
         redacted_messages = []
@@ -103,7 +114,8 @@ class ModelProxyService:
                         entities=second_scan.matched_patterns or [],
                         session=session,
                         usage={"total_tokens": 0, "prompt_tokens": 0, "completion_tokens": 0},
-                        action_taken=action
+                        action_taken=action,
+                        original_intent=rmsg["content"]
                     ))
                     from types import SimpleNamespace
                     patterns_str = ", ".join(f"`{p}`" for p in second_scan.matched_patterns) if second_scan.matched_patterns else "unknown"
@@ -132,6 +144,16 @@ class ModelProxyService:
                         usage={"total_tokens": 0, "prompt_tokens": 0, "completion_tokens": 0}
                     )
                     return self._build_response(violation_resp, request.model, second_scan.matched_patterns)
+                elif second_scan.risk_level in ["high", "medium"]:
+                    # Log flagged recursive
+                    asyncio.create_task(self._db_audit_log(
+                        request_id=request_id, model=request.model,
+                        entities=second_scan.matched_patterns or [],
+                        session=session,
+                        usage={"total_tokens": 0, "prompt_tokens": 0, "completion_tokens": 0},
+                        action_taken="RECURSIVE_FLAGGED",
+                        original_intent=rmsg["content"]
+                    ))
 
         # ═══ STEP 2: AUDIT LOGGING (Pre-routing) ═══
         entities = list(all_metadata.keys())
@@ -173,7 +195,8 @@ class ModelProxyService:
                     entities=entities,
                     session=session,
                     usage=usage,
-                    action_taken="PROCESSED"
+                    action_taken="PROCESSED",
+                    original_intent=""
                 )
             )
 
@@ -221,7 +244,7 @@ class ModelProxyService:
         }
         logger.info(f"AUDIT_EVENT: {log_entry}")
 
-    async def _db_audit_log(self, request_id: str, model: str, entities: list[str], session: UserSession, usage: dict, action_taken: str):
+    async def _db_audit_log(self, request_id: str, model: str, entities: list[str], session: UserSession, usage: dict, action_taken: str, original_intent: str = ""):
         # 1. Record Spend in Analytics
         await cost_engine.record(
             model=model,
@@ -237,7 +260,7 @@ class ModelProxyService:
             user_id=session.id,
             org_id=session.org_id,
             model=model,
-            original_intent=session.email,
+            original_intent=original_intent,
             confidence_score=1.0,
             action_taken=action_taken,
             matched_patterns=entities,
@@ -250,6 +273,8 @@ class ModelProxyService:
     def _risk_level(action: str, entities: list) -> str:
         if "BLOCKED" in action:
             return "critical"
+        if "FLAGGED" in action:
+            return "high"
         if entities:
             return "high"
         return "low"
@@ -258,6 +283,7 @@ class ModelProxyService:
         db = await get_db()
         logs = await db.incident.find_many(
             where={"orgId": org_id},
+            include={"user": True},
             order={"timestamp": "desc"},
             take=200
         )
@@ -265,9 +291,10 @@ class ModelProxyService:
         for log in logs:
             entities = json.loads(log.matched_patterns) if log.matched_patterns else []
             action = log.action_taken or "PROCESSED"
-            # original_intent now stores the user email
-            user_email = log.original_intent if log.original_intent and "@" in log.original_intent else (log.userId if hasattr(log, "userId") else "unknown")
+            user_email = log.user.email if log.user else log.userId
             ts = log.timestamp.isoformat() if hasattr(log.timestamp, "isoformat") else str(log.timestamp) if log.timestamp else ""
+            prompt = log.original_intent if action not in ["PROCESSED"] else ""
+            original_entity = log.original_intent[:100] + "..." if len(log.original_intent or "") > 100 and action not in ["PROCESSED"] else (", ".join(entities) if entities else "—")
             result.append({
                 "id": log.id,
                 "timestamp": ts,
@@ -275,7 +302,8 @@ class ModelProxyService:
                 "model": log.model,
                 "riskLevel": self._risk_level(action, entities),
                 "action": action,
-                "originalEntity": ", ".join(entities) if entities else "—",
+                "originalEntity": original_entity,
+                "prompt": prompt,
                 "leaks": len(entities),
             })
         return result

@@ -1,0 +1,204 @@
+📦 Step 1: Validating Backend Sidecar...
+  ✅ Sidecar already compiled.
+🏗️ Step 2: Building ShieldAdmin (admin)...
+🚀 Preparing build for role: admin
+  Excluding chat (renaming to _chat)...
+  Excluding api (renaming to _api)...
+🏗️ Running Next.js build for admin...
+
+> frontend@0.1.0 build
+> next build
+
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+▲ Next.js 16.2.2 (Turbopack)
+
+  Creating an optimized production build ...
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+✓ Compiled successfully in 5.9s
+  Running TypeScript ...
+  Finished TypeScript in 3.2s ...
+  Collecting page data using 5 workers ...
+  Generating static pages using 5 workers (0/4) ...
+  Generating static pages using 5 workers (1/4) 
+  Generating static pages using 5 workers (2/4) 
+  Generating static pages using 5 workers (3/4) 
+✓ Generating static pages using 5 workers (4/4) in 319ms
+  Finalizing page optimization ...
+⚠ rewrites, redirects, and headers are not applied when exporting your application, detected (rewrites, headers). See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ○ /admin
+
+
+○  (Static)  prerendered as static content
+
+✅ Build completed for admin
+🧹 Restoring project structure...
+  🚀 Compiling Tauri wrapper...
+        Info Looking up installed tauri packages to check mismatched versions...
+     Running beforeBuildCommand `npm run build`
+
+> frontend@0.1.0 build
+> next build
+
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+▲ Next.js 16.2.2 (Turbopack)
+
+  Creating an optimized production build ...
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+✓ Compiled successfully in 5.6s
+  Running TypeScript ...
+  Finished TypeScript in 3.0s ...
+  Collecting page data using 5 workers ...
+  Generating static pages using 5 workers (0/4) ...
+  Generating static pages using 5 workers (1/4) 
+  Generating static pages using 5 workers (2/4) 
+  Generating static pages using 5 workers (3/4) 
+✓ Generating static pages using 5 workers (4/4) in 310ms
+  Finalizing page optimization ...
+⚠ rewrites, redirects, and headers are not applied when exporting your application, detected (rewrites, headers). See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ○ /admin
+
+
+○  (Static)  prerendered as static content
+
+   Compiling app v0.1.0 (/Users/t/Desktop/AI DLP/frontend/src-tauri)
+warning: unused variable: `app`
+  --> src/lib.rs:41:13
+   |
+41 |     .setup(|app| {
+   |             ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable `orgId` should have a snake case name
+ --> src/lib.rs:7:52
+  |
+7 | async fn init_tenant(app_handle: tauri::AppHandle, orgId: String) -> Result<(), String> {
+  |                                                    ^^^^^ help: convert the identifier to snake case: `org_id`
+  |
+  = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: `app` (lib) generated 2 warnings (run `cargo fix --lib -p app` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 32.07s
+       Built application at: /Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/app
+    Bundling ShieldAdmin.app (/Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/bundle/macos/ShieldAdmin.app)
+    Bundling ShieldAdmin_0.1.0_aarch64.dmg (/Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/bundle/dmg/ShieldAdmin_0.1.0_aarch64.dmg)
+     Running bundle_dmg.sh
+    Finished 2 bundles at:
+        /Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/bundle/macos/ShieldAdmin.app
+        /Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/bundle/dmg/ShieldAdmin_0.1.0_aarch64.dmg
+
+  📂 Moving artifacts to dist_portable...
+🏗️ Step 2: Building ShieldEmployee (employee)...
+🚀 Preparing build for role: employee
+  Restoring chat...
+  Excluding admin (renaming to _admin)...
+🏗️ Running Next.js build for employee...
+
+> frontend@0.1.0 build
+> next build
+
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+▲ Next.js 16.2.2 (Turbopack)
+
+  Creating an optimized production build ...
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+✓ Compiled successfully in 6.2s
+  Running TypeScript ...
+  Finished TypeScript in 4.6s ...
+  Collecting page data using 5 workers ...
+  Generating static pages using 5 workers (0/4) ...
+  Generating static pages using 5 workers (1/4) 
+  Generating static pages using 5 workers (2/4) 
+  Generating static pages using 5 workers (3/4) 
+✓ Generating static pages using 5 workers (4/4) in 395ms
+  Finalizing page optimization ...
+⚠ rewrites, redirects, and headers are not applied when exporting your application, detected (rewrites, headers). See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ○ /chat
+
+
+○  (Static)  prerendered as static content
+
+✅ Build completed for employee
+🧹 Restoring project structure...
+  🚀 Compiling Tauri wrapper...
+        Info Looking up installed tauri packages to check mismatched versions...
+     Running beforeBuildCommand `npm run build`
+
+> frontend@0.1.0 build
+> next build
+
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+▲ Next.js 16.2.2 (Turbopack)
+
+  Creating an optimized production build ...
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+✓ Compiled successfully in 6.1s
+  Running TypeScript ...
+  Finished TypeScript in 4.6s ...
+  Collecting page data using 5 workers ...
+  Generating static pages using 5 workers (0/4) ...
+  Generating static pages using 5 workers (1/4) 
+  Generating static pages using 5 workers (2/4) 
+  Generating static pages using 5 workers (3/4) 
+✓ Generating static pages using 5 workers (4/4) in 389ms
+  Finalizing page optimization ...
+⚠ rewrites, redirects, and headers are not applied when exporting your application, detected (rewrites, headers). See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ○ /chat
+
+
+○  (Static)  prerendered as static content
+
+   Compiling app v0.1.0 (/Users/t/Desktop/AI DLP/frontend/src-tauri)
+warning: unused variable: `app`
+  --> src/lib.rs:41:13
+   |
+41 |     .setup(|app| {
+   |             ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable `orgId` should have a snake case name
+ --> src/lib.rs:7:52
+  |
+7 | async fn init_tenant(app_handle: tauri::AppHandle, orgId: String) -> Result<(), String> {
+  |                                                    ^^^^^ help: convert the identifier to snake case: `org_id`
+  |
+  = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: `app` (lib) generated 2 warnings (run `cargo fix --lib -p app` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 33.34s
+       Built application at: /Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/app
+    Bundling ShieldEmployee.app (/Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/bundle/macos/ShieldEmployee.app)
+    Bundling ShieldEmployee_0.1.0_aarch64.dmg (/Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/bundle/dmg/ShieldEmployee_0.1.0_aarch64.dmg)
+     Running bundle_dmg.sh
+    Finished 2 bundles at:
+        /Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/bundle/macos/ShieldEmployee.app
+        /Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/bundle/dmg/ShieldEmployee_0.1.0_aarch64.dmg
+
+  📂 Moving artifacts to dist_portable...
+✨ All portable apps compiled successfully!
+📍 Location: /Users/t/Desktop/AI DLP/dist_portable

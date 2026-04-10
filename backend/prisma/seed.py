@@ -53,7 +53,8 @@ async def seed():
             data={
                 "id": "user_mock_admin",
                 "email": "admin@acmecorp.com",
-                "role": "ADMIN",
+                "password_hash": "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBPj8JZwHdQ9K",  # "password"
+                "role": "org_owner",
                 "orgId": org.id
             }
         )

@@ -1,0 +1,7 @@
+[0;36m[1m══════════════════════════════════════════════════════════════[0m
+[0;36m[1m   🛡️  SHIELD.ai  |  SECURE AI GATEWAY  |  v2.0.0[0m
+[0;36m[1m══════════════════════════════════════════════════════════════[0m
+🔍 [1mPre-flight checks...[0m
+🚀 [1mStarting Secure Backend...[0m (Port 8000)
+[0;31m❌ Error: Backend failed to start.[0m
+./start.sh: line 58: kill: (36074) - No such process

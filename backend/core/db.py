@@ -1,3 +1,4 @@
+import os
 import logging
 import asyncio
 import json
@@ -7,7 +8,15 @@ from prisma import Prisma
 logger = logging.getLogger(__name__)
 
 # Global Prisma client instance
-_real_db = Prisma()
+db_path = os.getenv("SHIELD_DB_PATH")
+if db_path:
+    # Ensure absolute path for SQLite
+    abs_path = os.path.abspath(db_path)
+    logger.info(f"🔄 Overriding Database Path: {abs_path}")
+    _real_db = Prisma(datasource={"url": f"file:{abs_path}"})
+else:
+    _real_db = Prisma()
+
 db = _real_db
 
 class MockCollection:
