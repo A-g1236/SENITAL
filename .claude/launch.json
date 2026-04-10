@@ -1,0 +1,19 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend",
+      "runtimeExecutable": "/Users/t/Desktop/AI DLP/backend/venv/bin/python3",
+      "runtimeArgs": ["-m", "uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"],
+      "port": 8000
+    },
+    {
+      "name": "frontend",
+      "runtimeExecutable": "/Users/t/.nvm/versions/node/v22.22.0/bin/node",
+      "runtimeArgs": ["/Users/t/Desktop/AI DLP/frontend/node_modules/.bin/next", "dev", "--port", "3000"],
+      "cwd": "/Users/t/Desktop/AI DLP/frontend",
+      "port": 3000,
+      "autoPort": true
+    }
+  ]
+}

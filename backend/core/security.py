@@ -11,8 +11,11 @@ class UserSession(BaseModel):
     email: str
     role: "Role"
     org_id: str
+    department: Optional[str] = None
 
 security = HTTPBearer(auto_error=False)
+
+ALGORITHM = "RS256"
 
 try:
     with open(os.path.join(os.path.dirname(__file__), "..", "private_key.pem"), "r") as f:
@@ -20,10 +23,11 @@ try:
     with open(os.path.join(os.path.dirname(__file__), "..", "public_key.pem"), "r") as f:
         PUBLIC_KEY = f.read()
 except FileNotFoundError:
-    PRIVATE_KEY = "fallback"
-    PUBLIC_KEY = "fallback"
-
-ALGORITHM = "RS256"
+    # No RSA keys found — fall back to HMAC so auth still works
+    _fallback_secret = os.getenv("JWT_SECRET", "shield-ai-dev-secret-change-in-production")
+    PRIVATE_KEY = _fallback_secret
+    PUBLIC_KEY = _fallback_secret
+    ALGORITHM = "HS256"
 
 class Role(str, Enum):
     ORG_OWNER = "org_owner"
@@ -53,13 +57,14 @@ def get_current_user(
         email = payload.get("sub")
         org_id = payload.get("orgId")
         u_id = payload.get("uid", "unknown")
+        department = payload.get("department", None)
 
         if not role_str or not email:
             raise HTTPException(status_code=403, detail="Malformed session token")
-            
-        return UserSession(id=u_id, email=email, role=Role(role_str), org_id=org_id or "default")
-    except JWTError as e:
-        raise HTTPException(status_code=401, detail=f"Invalid or expired token {e}")
+
+        return UserSession(id=u_id, email=email, role=Role(role_str), org_id=org_id or "default", department=department)
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
 
 # Maintain backward compatibility for role extraction if needed
 def get_current_user_roles(session: UserSession = Depends(get_current_user)) -> List[Role]:

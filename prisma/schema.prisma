@@ -21,22 +21,33 @@ model Organization {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  users     User[]
-  incidents Incident[]
+  users        User[]
+  incidents    Incident[]
+  usageRecords UsageRecord[]
 }
 
 model User {
-  id         String   @id @default(uuid())
-  email      String   @unique
-  role       String   @default("USER") // ADMIN | USER 
-  risk_score Float    @default(0.0)    // Accumulated risk from security incidents
+  id            String   @id @default(uuid())
+  email         String   @unique
+  password_hash String?
+  displayName   String?
+  authMethod    String   @default("email")
+  role          String   @default("employee") // org_owner | manager | employee
+  department    String?
+  status        String   @default("active")   // active | suspended
+  mfaEnabled    Boolean  @default(false)
+  avatar        String?
+  permissions   String?  // JSON string
+  risk_score    Float    @default(0.0)         // Accumulated risk from security incidents
+  lastLogin     DateTime?
 
   orgId      String
   org        Organization @relation(fields: [orgId], references: [id])
 
-  incidents  Incident[]
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  incidents    Incident[]
+  usageRecords UsageRecord[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
 
 // ────────────────────────────────────────────────────────────
@@ -45,24 +56,61 @@ model User {
 
 model Incident {
   id               String   @id @default(uuid())
-  
+
   userId           String
   user             User     @relation(fields: [userId], references: [id])
-  
+
   orgId            String
   org              Organization @relation(fields: [orgId], references: [id])
 
   original_intent  String   // Category from SemanticShield (e.g., "DATA_HARVESTING")
   confidence_score Float
   action_taken     String   // BLOCKED | SANITIZED | PASSED
-  
+  model            String?  // LLM model used
+
   token_count_in   Int      @default(0)
   token_count_out  Int      @default(0)
   cost_usd         Float    @default(0.0)
-  
-  matched_patterns String[] // Array of regex/semantic hits
+
+  matched_patterns String?  // JSON-encoded array of regex/semantic hits
 
   timestamp        DateTime @default(now())
+  createdAt        DateTime @default(now())
+}
+
+// ────────────────────────────────────────────────────────────
+// Cost & Usage Tracking
+// ────────────────────────────────────────────────────────────
+
+model UsageRecord {
+  id           String   @id @default(uuid())
+
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+
+  orgId        String
+  org          Organization @relation(fields: [orgId], references: [id])
+
+  department   String   @default("general")
+  model        String
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  totalTokens  Int      @default(0)
+  costUsd      Float    @default(0.0)
+
+  timestamp    DateTime @default(now())
+}
+
+// ────────────────────────────────────────────────────────────
+// Auth — Password Reset Tokens
+// ────────────────────────────────────────────────────────────
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 }
 
 // ────────────────────────────────────────────────────────────

@@ -1,31 +1,77 @@
 #!/bin/bash
 
-# Secure AI Gateway: One-Click Startup Script
-# This script handles the workspace paths correctly to avoid ModuleNotFoundErrors.
+# 🛡️  SHIELD.ai — Secure AI Gateway
+# Premium Startup Orchestrator
 
 ROOT_DIR="/Users/t/Desktop/AI DLP"
-cd "$ROOT_DIR"
+FRONTEND_PORT=3000
+BACKEND_PORT=8000
 
-echo "🛡️  Shield AI: Starting Secure AI Gateway..."
+# Color definitions for premium terminal feedback
+CYAN='\033[0;36m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
+BOLD='\033[1m'
+NC='\033[0m' # No Color
 
-# Ensure __init__.py exists
+echo -e "${CYAN}${BOLD}══════════════════════════════════════════════════════════════${NC}"
+echo -e "${CYAN}${BOLD}   🛡️  SHIELD.ai  |  SECURE AI GATEWAY  |  v2.0.0${NC}"
+echo -e "${CYAN}${BOLD}══════════════════════════════════════════════════════════════${NC}"
+
+cd "$ROOT_DIR" || exit
+
+# ── 1. PORT CHECK ──
+check_port() {
+  if lsof -Pi :$1 -sTCP:LISTEN -t >/dev/null ; then
+    echo -e "${YELLOW}⚠️  Port $1 is already in use. Attempting to clear...${NC}"
+    lsof -ti :$1 | xargs kill -9
+  fi
+}
+
+echo -e "🔍 ${BOLD}Pre-flight checks...${NC}"
+check_port $BACKEND_PORT
+check_port $FRONTEND_PORT
+
+# ── 2. DEPENDENCY VERIFICATION ──
 touch backend/__init__.py backend/services/__init__.py backend/models/__init__.py backend/core/__init__.py
 
-# Start Backend in the background
-echo "🚀 Starting FastAPI Backend (Port 8000)..."
-./backend/venv/bin/python3 -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 &
+if [ ! -d "backend/venv" ]; then
+    echo -e "${RED}❌ Error: Backend virtual environment not found at backend/venv${NC}"
+    exit 1
+fi
+
+# ── 3. START BACKEND ──
+echo -e "🚀 ${BOLD}Starting Secure Backend...${NC} (Port $BACKEND_PORT)"
+./backend/venv/bin/python3 -m uvicorn backend.main:app --host 0.0.0.0 --port $BACKEND_PORT --log-level warning > /dev/null 2>&1 &
 BACKEND_PID=$!
 
-# Wait for backend to warm up
-sleep 3
+# Wait for backend health
+for i in {1..10}; do
+  if curl -s http://localhost:$BACKEND_PORT/health > /dev/null; then
+    echo -e "✅ ${GREEN}Backend Operational.${NC}"
+    break
+  fi
+  sleep 1
+  if [ $i -eq 10 ]; then
+    echo -e "${RED}❌ Error: Backend failed to start.${NC}"
+    kill $BACKEND_PID
+    exit 1
+  fi
+done
 
-# Start Frontend
-echo "✨ Starting Next.js Frontend (Port 3000)..."
-cd frontend
-npm run dev &
+# ── 4. START FRONTEND ──
+echo -e "✨ ${BOLD}Launching Next.js Core...${NC} (Port $FRONTEND_PORT)"
+cd frontend || exit
+npm run dev -- -p $FRONTEND_PORT > /dev/null 2>&1 &
 FRONTEND_PID=$!
 
+echo -e "\n${GREEN}${BOLD}✨ GATEWAY DEPLOYED SUCCESSFULLY${NC}"
+echo -e "🔗 ${BOLD}Frontend:${NC} http://localhost:$FRONTEND_PORT"
+echo -e "🔗 ${BOLD}API Docs:${NC} http://localhost:$BACKEND_PORT/docs"
+echo -e "🛡️  ${CYAN}Shield.ai is monitoring all traffic.${NC}\n"
+
 # Handle shutdown
-trap "kill $BACKEND_PID $FRONTEND_PID; echo '🛑 Gateway Stopped.'; exit" SIGINT SIGTERM
+trap "kill $BACKEND_PID $FRONTEND_PID; echo -e '\n${RED}🛑 Gateway Shutting Down...${NC}'; exit" SIGINT SIGTERM
 
 wait

@@ -31,11 +31,16 @@ class ModelProxyService:
             if msg.role == "user":
                 scan_result = semantic_shield.scan(msg.content)
                 if scan_result.blocked:
-                    self._audit_log(
-                        request_id, request.model, scan_result.matched_patterns, session,
-                        action=f"BLOCKED:{scan_result.intent_class}"
-                    )
+                    action = f"BLOCKED:{scan_result.intent_class}"
+                    self._audit_log_sync(request_id, request.model, scan_result.matched_patterns, session, action=action)
                     compliance_reporter.record_jailbreak_block()
+                    asyncio.create_task(self._db_audit_log(
+                        request_id=request_id, model=request.model,
+                        entities=scan_result.matched_patterns or [],
+                        session=session,
+                        usage={"total_tokens": 0, "prompt_tokens": 0, "completion_tokens": 0},
+                        action_taken=action
+                    ))
                     from types import SimpleNamespace
                     layers_str = " → ".join(scan_result.layers_triggered) if scan_result.layers_triggered else "HEURISTIC"
                     violation_resp = SimpleNamespace(
@@ -86,11 +91,16 @@ class ModelProxyService:
             if rmsg["role"] == "user":
                 second_scan = semantic_shield.recursive_clean_check(rmsg["content"])
                 if second_scan.blocked:
-                    self._audit_log(
-                        request_id, request.model, second_scan.matched_patterns, session,
-                        action=f"RECURSIVE_BLOCKED:{second_scan.intent_class}"
-                    )
+                    action = f"RECURSIVE_BLOCKED:{second_scan.intent_class}"
+                    self._audit_log_sync(request_id, request.model, second_scan.matched_patterns, session, action=action)
                     compliance_reporter.record_jailbreak_block()
+                    asyncio.create_task(self._db_audit_log(
+                        request_id=request_id, model=request.model,
+                        entities=second_scan.matched_patterns or [],
+                        session=session,
+                        usage={"total_tokens": 0, "prompt_tokens": 0, "completion_tokens": 0},
+                        action_taken=action
+                    ))
                     from types import SimpleNamespace
                     violation_resp = SimpleNamespace(
                         id=f"sec-{request_id[:8]}",
@@ -204,45 +214,61 @@ class ModelProxyService:
     async def _db_audit_log(self, request_id: str, model: str, entities: list[str], session: UserSession, usage: dict, action_taken: str):
         # 1. Record Spend in Analytics
         await cost_engine.record(
-            model=model, 
+            model=model,
             usage=usage,
             user_id=session.id,
             org_id=session.org_id,
             department=session.department
         )
-        
-        # 2. Persist Incident / Success in Forensics DB
+
+        # 2. Persist Incident in Forensics DB
+        # Store user email in original_intent so we can display it in the dashboard
         await log_scan_event(
             user_id=session.id,
             org_id=session.org_id,
             model=model,
-            original_intent="ai_completion",
+            original_intent=session.email,
             confidence_score=1.0,
             action_taken=action_taken,
             matched_patterns=entities,
             token_count_in=usage.get("prompt_tokens", 0),
             token_count_out=usage.get("completion_tokens", 0),
-            cost_usd=0.0 # Calculate in engine later if needed
+            cost_usd=0.0
         )
+
+    @staticmethod
+    def _risk_level(action: str, entities: list) -> str:
+        if "BLOCKED" in action:
+            return "critical"
+        if entities:
+            return "high"
+        return "low"
 
     async def get_audit_logs(self, org_id: str):
         db = await get_db()
         logs = await db.incident.find_many(
             where={"orgId": org_id},
-            order={"createdAt": "desc"},
-            take=100
+            order={"timestamp": "desc"},
+            take=200
         )
-        return [
-            {
+        result = []
+        for log in logs:
+            entities = json.loads(log.matched_patterns) if log.matched_patterns else []
+            action = log.action_taken or "PROCESSED"
+            # original_intent now stores the user email
+            user_email = log.original_intent if log.original_intent and "@" in log.original_intent else (log.userId if hasattr(log, "userId") else "unknown")
+            ts = log.timestamp.isoformat() if hasattr(log.timestamp, "isoformat") else str(log.timestamp) if log.timestamp else ""
+            result.append({
                 "id": log.id,
-                "timestamp": log.timestamp.isoformat() if log.timestamp else "",
-                "user": log.user_id if hasattr(log, "user_id") else log.userId,
+                "timestamp": ts,
+                "userId": user_email,
                 "model": log.model,
-                "leaks_prevented": json.loads(log.matched_patterns) if log.matched_patterns else [],
-                "redacted": log.action_taken == "REDACTED",
-                "action": log.action_taken
-            } for log in logs
-        ]
+                "riskLevel": self._risk_level(action, entities),
+                "action": action,
+                "originalEntity": ", ".join(entities) if entities else "—",
+                "leaks": len(entities),
+            })
+        return result
 
     def _build_response(self, litellm_resp: Any, model: str, detected_entities: list[str]) -> ChatCompletionResponse:
         choices = []

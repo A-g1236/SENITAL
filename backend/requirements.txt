@@ -12,3 +12,12 @@ accelerate
 redis
 pydantic
 python-dotenv
+python-jose[cryptography]
+slowapi
+bcrypt
+sentence-transformers
+prisma
+numpy
+faker
+python-multipart
+httpx

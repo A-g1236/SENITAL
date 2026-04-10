@@ -1,0 +1,16 @@
+
+> frontend@0.1.0 dev
+> next dev -p 3000
+
+▲ Next.js 16.2.2 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://192.168.1.81:3000
+✓ Ready in 402ms
+
+ GET / 200 in 306ms (next.js: 115ms, application-code: 191ms)
+[?25h
+npm notice
+npm notice New minor version of npm available! 11.5.1 -> 11.12.1
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v11.12.1
+npm notice To update run: npm install -g npm@11.12.1
+npm notice
