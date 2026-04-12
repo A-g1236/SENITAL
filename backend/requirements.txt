@@ -13,6 +13,7 @@ redis
 pydantic
 python-dotenv
 python-jose[cryptography]
+cryptography
 slowapi
 bcrypt
 sentence-transformers

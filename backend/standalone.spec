@@ -1,54 +1,90 @@
 # -*- mode: python ; coding: utf-8 -*-
 import os
 import sys
+import platform
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
 
 # Paths
-backend_dir = os.path.abspath(os.path.join(os.getcwd(), '..'))
+backend_dir = os.path.abspath(os.path.join(os.getcwd()))
+datas = []
+binaries = []
+
+# --- MULTI-PLATFORM ENGINE SELECTION ---
+def get_prisma_binary():
+    # Attempt to find Prisma binary in common cache or node_modules
+    possible_paths = [
+        os.path.expanduser('~/.cache/prisma-python/binaries'),
+        os.path.join(backend_dir, '..', 'frontend', 'node_modules', 'prisma'),
+        os.path.join(backend_dir, 'node_modules', 'prisma'),
+    ]
+    
+    # Platform-specific engine name
+    if sys.platform == 'darwin':
+        engine_name = 'query-engine-darwin-arm64' if platform.machine() == 'arm64' else 'query-engine-darwin'
+    elif sys.platform == 'win32':
+        engine_name = 'query-engine-windows.exe'
+    else:
+        engine_name = 'query-engine-debian-openssl-1.1.x' # Default linux sidecar
+
+    # Search for the engine
+    for p in possible_paths:
+        if os.path.exists(p):
+            for root, dirs, files in os.walk(p):
+                if engine_name in files:
+                    return os.path.join(root, engine_name)
+    return None
+
+prisma_bin = get_prisma_binary()
+if prisma_bin:
+    print(f"✅ Found Prisma Engine: {prisma_bin}")
+    binaries.append((prisma_bin, '.'))
+else:
+    print("⚠️ Warning: Prisma engine not found during analysis.")
+
+# --- DATAS ---
+# Add BERT model if it exists locally
 hf_cache = os.path.expanduser('~/.cache/huggingface/hub/models--dbmdz--bert-large-cased-finetuned-conll03-english')
-prisma_engine = os.path.expanduser('~/.cache/prisma-python/binaries/5.17.0/393aa359c9ad4a4bb28630fb5613f9c281cde053/node_modules/prisma/query-engine-darwin-arm64')
+if os.path.exists(hf_cache):
+    datas.append((hf_cache, 'huggingface/hub/models--dbmdz--bert-large-cased-finetuned-conll03-english'))
 
-datas = [
-    (hf_cache, 'huggingface/hub/models--dbmdz--bert-large-cased-finetuned-conll03-english'),
-]
-
-binaries = [
-    (prisma_engine, '.'),
-]
-
-# Collect prisma binaries if we can find them
-# We will use a fallback or assume they are in the site-packages
 datas += collect_data_files('prisma')
 datas += collect_data_files('presidio_analyzer')
 datas += collect_data_files('presidio_anonymizer')
 
+# Bundle ONNX-converted NER cache if it has been pre-built (best-effort)
+onnx_cache = os.path.join(backend_dir, 'models_cache', 'onnx')
+if os.path.isdir(onnx_cache):
+    print(f"✅ Bundling ONNX NER cache: {onnx_cache}")
+    datas.append((onnx_cache, 'models_cache/onnx'))
+
+# onnxruntime native libs (skipped silently if not installed)
+try:
+    datas += collect_data_files('onnxruntime')
+except Exception:
+    pass
+
 hiddenimports = [
-    'uvicorn.logging',
-    'uvicorn.loops',
-    'uvicorn.loops.auto',
-    'uvicorn.protocols',
-    'uvicorn.protocols.http',
-    'uvicorn.protocols.http.auto',
-    'uvicorn.protocols.websockets',
-    'uvicorn.protocols.websockets.auto',
-    'uvicorn.lifespan',
-    'uvicorn.lifespan.on',
-    'fastapi',
-    'prisma',
-    'litellm',
-    'presidio_analyzer',
-    'presidio_anonymizer',
+    'uvicorn.logging', 'uvicorn.loops', 'uvicorn.loops.auto',
+    'uvicorn.protocols', 'uvicorn.protocols.http', 'uvicorn.protocols.http.auto',
+    'uvicorn.protocols.websockets', 'uvicorn.protocols.websockets.auto',
+    'uvicorn.lifespan', 'uvicorn.lifespan.on',
+    'fastapi', 'prisma', 'litellm', 'presidio_analyzer', 'presidio_anonymizer',
+    'bcrypt', 'jose', 'slowapi', 'passlib',
+    # Crypto / vault
+    'cryptography', 'cryptography.fernet', 'cryptography.hazmat.primitives.kdf.hkdf',
+    'cryptography.hazmat.primitives.asymmetric.rsa',
+    # Optional ONNX path — included if installed
+    'onnxruntime', 'optimum', 'optimum.onnxruntime',
 ]
 
-# Add submodules
 hiddenimports += collect_submodules('backend')
 
 a = Analysis(
     ['standalone.py'],
     pathex=[backend_dir],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
@@ -75,12 +111,10 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
-    upx_exclude=[],
-    runtime_tmpdir=None,
     console=True,
     disable_windowed_traceback=False,
     argv_emulation=False,
-    target_arch='arm64',
+    target_arch=None, # Auto-detect from host
     codesign_identity=None,
     entitlements_file=None,
 )

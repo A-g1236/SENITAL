@@ -21,7 +21,9 @@ from backend.services.semantic_shield import semantic_shield
 from backend.services.cost_engine import cost_engine
 from backend.services.compliance_reporter import compliance_reporter
 from backend.services.email_service import email_service
-from backend.core.security import role_required, Role, TenantMiddleware, tenant_guard
+from backend.services.provisioning import provision_org
+from backend.core.security import role_required, Role, TenantMiddleware, tenant_guard, issue_access_token
+from backend.core import vault
 from pydantic import BaseModel
 import bcrypt
 from backend.core.db import get_db, connect_db, disconnect_db
@@ -149,29 +151,35 @@ async def login(request: Request, response: Response, login_req: LoginRequest):
     if user.status == "suspended":
         raise HTTPException(status_code=403, detail="Account is suspended")
         
-    expire = datetime.utcnow() + timedelta(hours=8)
-    payload = {
-        "sub": user.email,
-        "role": user.role,
-        "orgId": user.orgId or "default",
-        "uid": user.id,
-        "exp": expire
-    }
-    
-    token_val = jwt.encode(payload, PRIVATE_KEY, algorithm=ALGORITHM)
-    
-    is_production = os.getenv("ENVIRONMENT", "development") == "production"
+    token_val = issue_access_token(
+        sub=user.email,
+        role=user.role,
+        org_id=user.orgId or "default",
+        uid=user.id,
+        department=getattr(user, "department", None),
+        ttl_hours=8,
+    )
+
+    is_production = os.getenv("ENVIRONMENT", "development").lower() == "production"
     response.set_cookie(
         key="access_token",
         value=token_val,
         httponly=True,
         secure=is_production,
         samesite="strict",
-        max_age=4 * 3600,
+        max_age=8 * 3600,
         path="/",
+        domain=None,
     )
-    
+
     return TokenResponse(access_token="cookie-set", role=user.role, orgId=user.orgId or "default")
+
+
+@app.post("/api/logout")
+async def logout(response: Response):
+    """Server-side session termination — clears the HttpOnly cookie."""
+    response.delete_cookie(key="access_token", path="/")
+    return {"message": "Logged out"}
 
 @app.get("/api/verify")
 async def verify_session(session: UserSession = Depends(get_current_user)):
@@ -372,15 +380,17 @@ async def health_check():
 )
 @limiter.limit("60/minute")
 async def chat_completions(
-    request: Request, 
-    body: ChatCompletionRequest, 
-    session: UserSession = Depends(get_current_user)
+    request: Request,
+    body: ChatCompletionRequest,
+    bg_tasks: BackgroundTasks,
+    session: UserSession = Depends(get_current_user),
 ):
     """
     Unified Proxy with SemanticShield + Hybrid ML + Pattern Redaction Interceptor.
+    Audit forensics are persisted via FastAPI BackgroundTasks (post-response).
     """
     try:
-        return await proxy_service.chat_completion(body, session)
+        return await proxy_service.chat_completion(body, session, bg_tasks=bg_tasks)
     except Exception as e:
         logger.error(f"Chat completion error: {e}")
         raise HTTPException(status_code=500, detail="An internal error occurred.")
@@ -519,23 +529,55 @@ async def get_v1_incidents(session: UserSession = Depends(get_current_user)):
     # The frontend expects 'incidents' key
     return {"incidents": logs}
 
+async def _load_vault(org_id: str) -> dict:
+    """Decrypt the org vault into {key_id: {provider, label, key (plaintext)}}."""
+    db = await get_db()
+    org = await db.organization.find_first(where={"id": org_id})
+    raw = json.loads(org.api_key_vault) if org and org.api_key_vault else {}
+
+    needs_migration = False
+    for entry in raw.values():
+        stored = entry.get("key")
+        if stored and not vault.is_encrypted(stored):
+            # Legacy plaintext — re-encrypt on first read
+            entry["key"] = vault.encrypt(org_id, stored)
+            needs_migration = True
+
+    if needs_migration:
+        await db.organization.update(
+            where={"id": org_id},
+            data={"api_key_vault": json.dumps(raw)},
+        )
+        logger.info(f"VAULT_MIGRATED: org={org_id} (legacy plaintext keys re-encrypted)")
+
+    decrypted = {}
+    for kid, entry in raw.items():
+        try:
+            plaintext = vault.decrypt(org_id, entry.get("key", "")) if entry.get("key") else ""
+        except Exception:
+            plaintext = ""
+        decrypted[kid] = {
+            "provider": entry.get("provider", "unknown"),
+            "label": entry.get("label", kid),
+            "key": plaintext,
+        }
+    return decrypted
+
+
 @app.get(
     "/api/v1/keys",
     dependencies=[Depends(role_required([Role.ORG_OWNER, Role.MANAGER]))]
 )
 async def get_api_keys(session: UserSession = Depends(get_current_user)):
-    db = await get_db()
-    org = await db.organization.find_first(where={"id": session.org_id})
-    vault = json.loads(org.api_key_vault) if org and org.api_key_vault else {}
-    
+    decrypted = await _load_vault(session.org_id)
     keys = []
-    for k, v in vault.items():
+    for kid, entry in decrypted.items():
         keys.append({
-            "id": k,
-            "provider": v.get("provider", "unknown"),
-            "label": v.get("label", k),
-            "maskedKey": v.get("key")[:6] + "..." if v.get("key") else "****",
-            "status": "active"
+            "id": kid,
+            "provider": entry["provider"],
+            "label": entry["label"],
+            "maskedKey": vault.mask(entry["key"]),
+            "status": "active",
         })
     return {"keys": keys}
 
@@ -551,17 +593,26 @@ class AddApiKeyRequest(BaseModel):
 async def add_api_key(body: AddApiKeyRequest, session: UserSession = Depends(get_current_user)):
     db = await get_db()
     org = await db.organization.find_first(where={"id": session.org_id})
-    vault = json.loads(org.api_key_vault) if org and org.api_key_vault else {}
+    raw = json.loads(org.api_key_vault) if org and org.api_key_vault else {}
 
     key_id = str(uuid.uuid4())
-    vault[key_id] = {
+    raw[key_id] = {
         "provider": body.provider,
-        "key": body.key,
+        "key": vault.encrypt(session.org_id, body.key),
         "label": body.label,
     }
-    
-    await db.organization.update(where={"id": session.org_id}, data={"api_key_vault": json.dumps(vault)})
-    return {"key": {"id": key_id, **vault[key_id], "maskedKey": body.key[:6] + "...", "status": "active"}}
+
+    await db.organization.update(
+        where={"id": session.org_id},
+        data={"api_key_vault": json.dumps(raw)},
+    )
+    return {"key": {
+        "id": key_id,
+        "provider": body.provider,
+        "label": body.label,
+        "maskedKey": vault.mask(body.key),
+        "status": "active",
+    }}
 
 @app.get("/api/v1/models")
 async def get_models(session: UserSession = Depends(get_current_user)):
@@ -577,14 +628,22 @@ async def get_models(session: UserSession = Depends(get_current_user)):
 @app.get("/api/v1/private-llms")
 async def get_private_llms(session: UserSession = Depends(get_current_user)):
     # Health check for local redaction engine
+    backend = getattr(hybrid_redactor, "ner_backend", "transformers")
+    backend_label = {
+        "onnx": "ONNX Runtime (optimized)",
+        "transformers": "Transformers (fallback)",
+        "none": "Unavailable",
+    }.get(backend, backend)
     return {"llms": [
         {
             "id": "bert-pii-v2",
             "name": "Local BERT Redactor",
-            "status": "online",
-            "usage": "2.4 GB",
-            "latency": "64ms",
-            "model": "bert-large-cased-finetuned-conll03"
+            "status": "online" if backend != "none" else "offline",
+            "usage": "1.2 GB" if backend == "onnx" else "2.4 GB",
+            "latency": "32ms" if backend == "onnx" else "64ms",
+            "model": "bert-large-cased-finetuned-conll03",
+            "backend": backend,
+            "backendLabel": backend_label,
         }
     ]}
 
@@ -599,51 +658,42 @@ async def get_private_llms(session: UserSession = Depends(get_current_user)):
 )
 async def provision_organization(body: OrgProvisionRequest, session: UserSession = Depends(get_current_user)):
     """
-    Creates a new cryptographically-isolated Organization with a unique UUID.
-    Generates an initial org_owner admin user linked exclusively to this new org.
-    Only accessible to existing org_owners (super-admin provisioning).
+    Admin-gated org provisioning. Existing org_owners only.
+    Creates a new cryptographically-isolated Organization with a unique UUID
+    and an initial org_owner admin user.
     """
-    db = await get_db()
-
-    # Check for duplicate org name
-    existing_org = await db.organization.find_first(where={"name": body.org_name})
-    if existing_org:
-        raise HTTPException(status_code=409, detail="Organization name already exists")
-
-    # Check for duplicate admin email
-    existing_user = await db.user.find_first(where={"email": body.admin_email.lower()})
-    if existing_user:
-        raise HTTPException(status_code=409, detail="Admin email already registered")
-
-    # Create the new organization with an empty encrypted vault
-    new_org = await db.organization.create(data={
-        "name": body.org_name,
-        "api_key_vault": json.dumps({}),
-        "subscription_tier": "starter"
-    })
-
-    # Create the initial admin user for this org
-    hashed_pw = hash_password(body.admin_password)
-    new_admin = await db.user.create(data={
-        "email": body.admin_email.lower(),
-        "password_hash": hashed_pw,
-        "displayName": f"{body.org_name} Admin",
-        "role": "org_owner",
-        "orgId": new_org.id,
-        "status": "active",
-        "permissions": json.dumps({
-            "canAccessChat": True,
-            "canManageUsers": True,
-            "canViewAuditLogs": True
-        })
-    })
-
-    logger.info(f"ORG_PROVISIONED: {new_org.id} ({body.org_name}) — Admin: {body.admin_email}")
-
+    new_org = await provision_org(
+        org_name=body.org_name,
+        admin_email=body.admin_email,
+        admin_password=body.admin_password,
+    )
     return OrgProvisionResponse(
         org_id=new_org.id,
+        org_name=new_org.name,
+        admin_email=body.admin_email.lower(),
+    )
+
+
+@app.post(
+    "/api/v1/orgs/signup",
+    response_model=OrgProvisionResponse,
+)
+@limiter.limit("3/hour")
+async def signup_organization(request: Request, body: OrgProvisionRequest):
+    """
+    Public self-service org signup. Rate-limited to prevent abuse.
+    Anyone can create a new tenant; the first user becomes its org_owner.
+    """
+    new_org = await provision_org(
         org_name=body.org_name,
-        admin_email=body.admin_email.lower()
+        admin_email=body.admin_email,
+        admin_password=body.admin_password,
+    )
+    logger.info(f"ORG_SIGNUP_PUBLIC: id={new_org.id} from={request.client.host if request.client else 'unknown'}")
+    return OrgProvisionResponse(
+        org_id=new_org.id,
+        org_name=new_org.name,
+        admin_email=body.admin_email.lower(),
     )
 
 @app.get(

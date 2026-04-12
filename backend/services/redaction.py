@@ -44,23 +44,41 @@ class HybridRedactor:
     def __init__(self):
         self.faker = Faker()
         # Do NOT use a fixed seed — deterministic sequences allow reverse-engineering placeholders
-        
+
+        # Active NER backend ("onnx" if optimized path loaded, "transformers" if fallback, "none" if both failed)
+        self.ner_backend: str = "none"
+
         try:
             # 1. Initialize Presidio (Pattern-based)
             self.analyzer = AnalyzerEngine()
             self.anonymizer = AnonymizerEngine()
-            
-            # 2. Initialize Transformers NER pipeline (Contextual-based)
-            self.nlp = pipeline(
-                "token-classification", 
-                model="dbmdz/bert-large-cased-finetuned-conll03-english",
-                aggregation_strategy="simple"
-            )
-            logger.info("Hybrid Redactor: Presidio + Transformers initialized.")
+
+            # 2. Initialize NER pipeline — try ONNX (Optimum) first, fall back to vanilla Transformers
+            self.nlp = None
+            try:
+                from backend.services.ner_onnx import load_onnx_pipeline
+                self.nlp = load_onnx_pipeline()
+                if self.nlp is not None:
+                    self.ner_backend = "onnx"
+                    logger.info("Hybrid Redactor: NER backend = ONNX Runtime (optimized)")
+            except Exception as e:
+                logger.info(f"Hybrid Redactor: ONNX path skipped ({e}); attempting transformers fallback")
+
+            if self.nlp is None:
+                self.nlp = pipeline(
+                    "token-classification",
+                    model="dbmdz/bert-large-cased-finetuned-conll03-english",
+                    aggregation_strategy="simple",
+                )
+                self.ner_backend = "transformers"
+                logger.info("Hybrid Redactor: NER backend = transformers (fallback)")
+
+            logger.info("Hybrid Redactor: Presidio + %s initialized.", self.ner_backend)
         except Exception as e:
             logger.error(f"Failed to initialize Redactor: {e}")
             self.analyzer = None
             self.nlp = None
+            self.ner_backend = "none"
 
     async def clean_prompt(
         self,

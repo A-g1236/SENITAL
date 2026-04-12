@@ -3,8 +3,8 @@ import logging
 import litellm
 import time
 import uuid
-import asyncio
-from typing import Any
+from typing import Any, Optional
+from fastapi import BackgroundTasks
 from backend.services.redaction import hybrid_redactor
 from backend.services.semantic_shield import semantic_shield
 from backend.services.cost_engine import cost_engine
@@ -19,12 +19,29 @@ logger = logging.getLogger(__name__)
 from backend.core.db import get_db
 
 class ModelProxyService:
-    async def chat_completion(self, request: ChatCompletionRequest, session: UserSession) -> ChatCompletionResponse:
+    async def chat_completion(
+        self,
+        request: ChatCompletionRequest,
+        session: UserSession,
+        bg_tasks: Optional[BackgroundTasks] = None,
+    ) -> ChatCompletionResponse:
         """
         Main handler for routing chat requests with Hybrid Security Interceptors.
         Pipeline: SemanticShield → XML Sandbox → Redaction → Recursive Check → LLM Routing → De-redaction → Cost Tracking
+
+        Audit logging is dispatched via FastAPI BackgroundTasks so it runs after
+        the response is sent but is properly tracked by the framework's lifecycle.
         """
         request_id = str(uuid.uuid4())
+
+        def _schedule_audit(**kwargs):
+            """Dispatch a DB audit write — uses BackgroundTasks if available, else inline await fallback."""
+            if bg_tasks is not None:
+                bg_tasks.add_task(self._db_audit_log, **kwargs)
+            else:
+                # Fallback path (e.g. unit tests calling chat_completion directly)
+                import asyncio
+                asyncio.create_task(self._db_audit_log(**kwargs))
 
         # ═══ STEP 0: SEMANTIC SHIELD — Multi-Layer Jailbreak Defense ═══
         for msg in request.messages:
@@ -34,14 +51,14 @@ class ModelProxyService:
                     action = f"BLOCKED:{scan_result.intent_class}"
                     self._audit_log_sync(request_id, request.model, scan_result.matched_patterns, session, action=action)
                     compliance_reporter.record_jailbreak_block()
-                    asyncio.create_task(self._db_audit_log(
+                    _schedule_audit(
                         request_id=request_id, model=request.model,
                         entities=scan_result.matched_patterns or [],
                         session=session,
                         usage={"total_tokens": 0, "prompt_tokens": 0, "completion_tokens": 0},
                         action_taken=action,
-                        original_intent=msg.content
-                    ))
+                        original_intent=msg.content,
+                    )
                     from types import SimpleNamespace
                     layers_str = " → ".join(scan_result.layers_triggered) if scan_result.layers_triggered else "HEURISTIC"
                     violation_resp = SimpleNamespace(
@@ -70,14 +87,14 @@ class ModelProxyService:
                     return self._build_response(violation_resp, request.model, scan_result.matched_patterns)
                 elif scan_result.risk_level in ["high", "medium"]:
                     # Log flagged but allowed prompts
-                    asyncio.create_task(self._db_audit_log(
+                    _schedule_audit(
                         request_id=request_id, model=request.model,
                         entities=scan_result.matched_patterns or [],
                         session=session,
                         usage={"total_tokens": 0, "prompt_tokens": 0, "completion_tokens": 0},
                         action_taken="FLAGGED",
-                        original_intent=msg.content
-                    ))
+                        original_intent=msg.content,
+                    )
 
         # ═══ STEP 1: PRE-PROCESSING — XML Sandbox + Redaction ═══
         redacted_messages = []
@@ -109,14 +126,14 @@ class ModelProxyService:
                     action = f"RECURSIVE_BLOCKED:{second_scan.intent_class}"
                     self._audit_log_sync(request_id, request.model, second_scan.matched_patterns, session, action=action)
                     compliance_reporter.record_jailbreak_block()
-                    asyncio.create_task(self._db_audit_log(
+                    _schedule_audit(
                         request_id=request_id, model=request.model,
                         entities=second_scan.matched_patterns or [],
                         session=session,
                         usage={"total_tokens": 0, "prompt_tokens": 0, "completion_tokens": 0},
                         action_taken=action,
-                        original_intent=rmsg["content"]
-                    ))
+                        original_intent=rmsg["content"],
+                    )
                     from types import SimpleNamespace
                     patterns_str = ", ".join(f"`{p}`" for p in second_scan.matched_patterns) if second_scan.matched_patterns else "unknown"
                     violation_resp = SimpleNamespace(
@@ -146,14 +163,14 @@ class ModelProxyService:
                     return self._build_response(violation_resp, request.model, second_scan.matched_patterns)
                 elif second_scan.risk_level in ["high", "medium"]:
                     # Log flagged recursive
-                    asyncio.create_task(self._db_audit_log(
+                    _schedule_audit(
                         request_id=request_id, model=request.model,
                         entities=second_scan.matched_patterns or [],
                         session=session,
                         usage={"total_tokens": 0, "prompt_tokens": 0, "completion_tokens": 0},
                         action_taken="RECURSIVE_FLAGGED",
-                        original_intent=rmsg["content"]
-                    ))
+                        original_intent=rmsg["content"],
+                    )
 
         # ═══ STEP 2: AUDIT LOGGING (Pre-routing) ═══
         entities = list(all_metadata.keys())
@@ -188,16 +205,14 @@ class ModelProxyService:
             # ═══ STEP 5: COST TRACKING ═══
             usage = response.usage if isinstance(response.usage, dict) else getattr(response.usage, '__dict__', {"total_tokens": 50, "prompt_tokens": 20, "completion_tokens": 30})
             # ═══ STEP 6: DB FORENSICS ═══
-            asyncio.create_task(
-                self._db_audit_log(
-                    request_id=request_id,
-                    model=request.model,
-                    entities=entities,
-                    session=session,
-                    usage=usage,
-                    action_taken="PROCESSED",
-                    original_intent=""
-                )
+            _schedule_audit(
+                request_id=request_id,
+                model=request.model,
+                entities=entities,
+                session=session,
+                usage=usage,
+                action_taken="PROCESSED",
+                original_intent="",
             )
 
             return self._build_response(response, request.model, entities)

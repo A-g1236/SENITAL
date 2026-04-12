@@ -25,3 +25,14 @@ Thumbs.db
 *.swp
 *.swo
 .claude/
+
+# Vault secrets (NEVER commit)
+.shield_vault.key
+
+# PyInstaller build artifacts
+backend/build/
+backend/dist/
+
+# Logs
+*.log
+dist_portable/

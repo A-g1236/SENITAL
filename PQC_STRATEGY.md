@@ -150,3 +150,23 @@ ML-KEM-768 encapsulation/decapsulation is computationally heavier than RSA or EC
 2. **Phase 2 (Q3 2026):** Enable AES-NI + AVX-512 paths in `liboqs` for mid-tier servers.
 3. **Phase 3 (Q4 2026):** QAT engine integration for cloud gateway AES-GCM offload.
 4. **Phase 4 (2027):** Evaluate hardware ML-KEM acceleration as silicon vendors (Intel, ARM) ship native lattice-crypto co-processors.
+
+---
+
+### 7. Envoy Sidecar Build Requirements
+
+The reference Envoy configuration at `backend/envoy_pqc_config.yaml` declares the curve `x25519_mlkem768` on **both** the downstream listener and every upstream LLM cluster (`openai_upstream`, `anthropic_upstream`, `google_upstream`). Stock Envoy will reject this curve identifier — you must run an OQS-enabled build:
+
+| Option | How |
+|---|---|
+| **Pre-built image** | `docker pull envoyproxy/envoy-pqc:latest` (community-maintained, BoringSSL+OQS) |
+| **From source** | Build Envoy with `--define boringssl=oqs --define tls=oqs` after vendoring `liboqs` ≥ 0.10 |
+| **Cloudflare fork** | `cloudflare/boring` BoringSSL fork includes X25519MLKEM768 natively in TLS 1.3 |
+
+After deploying, validate the handshake from the gateway side with:
+
+```bash
+openssl s_client -connect api.openai.com:443 -groups X25519MLKEM768 -tls1_3 < /dev/null 2>&1 | grep -i 'Server Temp Key'
+```
+
+If the upstream provider does not yet support hybrid PQC, the `ecdh_curves` list falls back to plain `x25519` automatically — no handshake failures, but the session will not be quantum-safe. Track upstream rollout per provider in your runbook.
