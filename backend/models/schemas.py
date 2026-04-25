@@ -19,6 +19,7 @@ class OrgProvisionRequest(BaseModel):
     org_name: str
     admin_email: str
     admin_password: str
+    admin_display_name: Optional[str] = None
 
 class OrgProvisionResponse(BaseModel):
     org_id: str
@@ -70,3 +71,23 @@ class UserUpdate(BaseModel):
     department: Optional[str] = None
     mfaEnabled: Optional[bool] = None
     permissions: Optional[Dict[str, Any]] = None
+
+class InviteUserRequest(BaseModel):
+    email: str
+    role: str = "employee"
+    department: str = ""
+
+class InviteUserResponse(BaseModel):
+    token: str
+    invite_url: str
+    email: str
+
+class InvitationDetails(BaseModel):
+    email: str
+    orgName: str
+    role: str
+
+class CompleteSignupRequest(BaseModel):
+    token: str
+    displayName: str
+    password: str

@@ -3,18 +3,6 @@
 .env.local
 .env.production
 
-# Python
-__pycache__/
-*.pyc
-*.pyo
-.venv/
-venv/
-*.egg-info/
-
-# Node
-node_modules/
-.next/
-
 # OS
 .DS_Store
 Thumbs.db
@@ -29,10 +17,31 @@ Thumbs.db
 # Vault secrets (NEVER commit)
 .shield_vault.key
 
-# PyInstaller build artifacts
-backend/build/
-backend/dist/
+# Build artifacts
+**/build/
+**/dist/
+**/dist_portable/
+**/portables/
+**/binaries/
+**/out/
+**/target/
+**/bundle/
+
+# Node
+**/node_modules/
+**/.next/
+**/.turbo/
+
+# Python
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/.venv/
+**/venv/
+
+# Database
+**/*.db
+**/*.sqlite
 
 # Logs
-*.log
-dist_portable/
+**/*.log

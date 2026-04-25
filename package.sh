@@ -48,16 +48,57 @@ build_role() {
     npx tauri build --config "{
       \"productName\": \"$APP_NAME\",
       \"identifier\": \"$IDENTIFIER\"
-    }"
+    }" || {
+      echo "  ⚠️  Tauri build returned non-zero — checking if .app still built..."
+    }
     
-    # Move portable bundle
+    # Fallback: if Tauri's DMG bundler failed (common with dev signing), create DMG manually
+    DMG_GLOB="src-tauri/target/release/bundle/dmg/${APP_NAME}_*.dmg"
+    if [ ! -f $DMG_GLOB ]; then
+      echo "  🔧 Tauri DMG bundler failed or not run; creating DMG manually..."
+      APP_BUNDLE="src-tauri/target/release/bundle/macos/${APP_NAME}.app"
+      if [ -d "$APP_BUNDLE" ]; then
+        hdiutil create -volname "$APP_NAME" -srcfolder "$APP_BUNDLE" -ov -format UDZO -quiet "src-tauri/target/release/bundle/dmg/${APP_NAME}_manual.dmg"
+      else
+        echo "  ❌ App bundle not found at $APP_BUNDLE"
+        exit 1
+      fi
+    fi
+    
+    # Move portable bundle (canonical name)
     echo "  📂 Moving artifacts to dist_portable..."
     mkdir -p "$DIST_DIR/$ROLE"
-    cp -R src-tauri/target/release/bundle/dmg/*.dmg "$DIST_DIR/$APP_NAME.dmg" 2>/dev/null || true
-    cp src-tauri/target/release/bundle/macos/*.app "$DIST_DIR/$ROLE/" 2>/dev/null || true
+    DMG_FILE=$(ls src-tauri/target/release/bundle/dmg/${APP_NAME}*.dmg 2>/dev/null | head -n1)
+    if [ -f "$DMG_FILE" ]; then
+      cp "$DMG_FILE" "$DIST_DIR/$APP_NAME.dmg"
+      echo "  ✅ DMG: $DMG_FILE → $DIST_DIR/$APP_NAME.dmg"
+    else
+      echo "  ⚠️  No DMG produced"
+    fi
+    cp -R src-tauri/target/release/bundle/macos/*.app "$DIST_DIR/$ROLE/" 2>/dev/null || true
     
-    cd "$PROJECT_ROOT"
-}
+    # Validate DMG (non-interactive, CI-safe)
+    echo "  🧪 Validating DMG installer (hardened checks)..."
+    if [ -f "$DIST_DIR/$APP_NAME.dmg" ]; then
+        # Clean up any stale mounts from previous runs
+        hdiutil detach "/Volumes/$APP_NAME" 2>/dev/null || true
+        hdiutil detach "/Volumes/${APP_NAME}_"* 2>/dev/null || true
+        
+        # --skip-cold-start: GUI launching unreliable in headless CI
+        # --dev: signature/notarization checks downgraded to warnings (local dev)
+        python3 "$PROJECT_ROOT/dmg_validator.py" \
+            --dmg "$DIST_DIR/$APP_NAME.dmg" \
+            --role "$ROLE" \
+            --skip-cold-start \
+            --dev || {
+                echo "❌ DMG validation failed for $APP_NAME.dmg"
+                exit 1
+            }
+         echo "  ✅ DMG validation passed"
+     fi
+     
+     cd "$PROJECT_ROOT"
+ }
 
 # 1. Build Admin App
 build_role "admin" "ShieldAdmin" "com.shieldai.admin"

@@ -24,6 +24,7 @@ model Organization {
   users     User[]
   incidents Incident[]
   usage     UsageRecord[]
+  invitations Invitation[]
 }
 
 model User {
@@ -114,6 +115,20 @@ model PasswordResetToken {
   createdAt DateTime @default(now())
 
   @@index([email])
+}
+
+model Invitation {
+  id        String   @id @default(uuid())
+  email     String
+  role      String   @default("employee")
+  token     String   @unique
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id])
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([token])
+  @@index([orgId])
 }
 
 // ────────────────────────────────────────────────────────────

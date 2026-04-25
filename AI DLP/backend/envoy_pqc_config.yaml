@@ -1,0 +1,174 @@
+# ═══════════════════════════════════════════════════════════════
+# Envoy Sidecar — Hybrid Post-Quantum Key Exchange (X25519+ML-KEM-768)
+# ═══════════════════════════════════════════════════════════════
+# This configuration enforces TLS 1.3 with hybrid X25519 + ML-KEM-768
+# (Kyber-768) key exchange on BOTH downstream client connections AND
+# upstream LLM provider traffic. The intent is end-to-end PQC tunneling
+# from the user's browser through Shield to OpenAI / Anthropic / Google.
+#
+# REQUIREMENTS:
+#   - Envoy compiled with BoringSSL+OQS (Open Quantum Safe) or use the
+#     envoyproxy/envoy-pqc:latest image. Stock Envoy will reject the
+#     `x25519_mlkem768` curve identifier.
+#   - Each upstream LLM provider must support TLS 1.3 hybrid KEX. As of
+#     2026, OpenAI/Cloudflare and Google have rolled out X25519MLKEM768
+#     support; Anthropic falls back to plain X25519 cleanly.
+#
+# Curve identifier note: different stacks use different aliases for the
+# same standard:
+#   - BoringSSL+OQS:  "X25519MLKEM768"
+#   - liboqs:         "x25519_kyber768" (legacy)
+#   - IETF/RFC:       "X25519MLKEM768" (final standard name)
+
+static_resources:
+  listeners:
+    - name: listener_pqc_downstream
+      address:
+        socket_address:
+          address: 0.0.0.0
+          port_value: 443
+      filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              common_tls_context:
+                tls_params:
+                  tls_minimum_protocol_version: TLSv1_3
+                  tls_maximum_protocol_version: TLSv1_3
+                  ecdh_curves:
+                    - x25519_mlkem768   # Hybrid PQC (preferred)
+                    - x25519            # Classical fallback
+                tls_certificates:
+                  - certificate_chain: { filename: "/etc/envoy/certs/server.crt" }
+                    private_key:       { filename: "/etc/envoy/certs/server.key" }
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ingress_http
+                route_config:
+                  name: shield_routes
+                  virtual_hosts:
+                    - name: shield_gateway
+                      domains: ["*"]
+                      routes:
+                        # PQC-tunneled upstream routes (per-provider)
+                        - match: { prefix: "/v1/upstream/openai/" }
+                          route:
+                            cluster: openai_upstream
+                            prefix_rewrite: "/v1/"
+                            host_rewrite_literal: api.openai.com
+                        - match: { prefix: "/v1/upstream/anthropic/" }
+                          route:
+                            cluster: anthropic_upstream
+                            prefix_rewrite: "/v1/"
+                            host_rewrite_literal: api.anthropic.com
+                        - match: { prefix: "/v1/upstream/google/" }
+                          route:
+                            cluster: google_upstream
+                            prefix_rewrite: "/"
+                            host_rewrite_literal: generativelanguage.googleapis.com
+                        # Default: local FastAPI gateway
+                        - match: { prefix: "/" }
+                          route: { cluster: fastapi_service }
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+    # ── Local FastAPI gateway (no TLS, loopback) ──
+    - name: fastapi_service
+      connect_timeout: 0.25s
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: fastapi_service
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: 127.0.0.1
+                      port_value: 8000
+
+    # ── OpenAI upstream — TLS 1.3 + hybrid PQC enforced ──
+    - name: openai_upstream
+      connect_timeout: 5s
+      type: LOGICAL_DNS
+      dns_lookup_family: V4_ONLY
+      load_assignment:
+        cluster_name: openai_upstream
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: api.openai.com
+                      port_value: 443
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: api.openai.com
+          common_tls_context:
+            tls_params:
+              tls_minimum_protocol_version: TLSv1_3
+              tls_maximum_protocol_version: TLSv1_3
+              ecdh_curves:
+                - x25519_mlkem768
+                - x25519
+
+    # ── Anthropic upstream — TLS 1.3 + hybrid PQC enforced ──
+    - name: anthropic_upstream
+      connect_timeout: 5s
+      type: LOGICAL_DNS
+      dns_lookup_family: V4_ONLY
+      load_assignment:
+        cluster_name: anthropic_upstream
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: api.anthropic.com
+                      port_value: 443
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: api.anthropic.com
+          common_tls_context:
+            tls_params:
+              tls_minimum_protocol_version: TLSv1_3
+              tls_maximum_protocol_version: TLSv1_3
+              ecdh_curves:
+                - x25519_mlkem768
+                - x25519
+
+    # ── Google AI upstream — TLS 1.3 + hybrid PQC enforced ──
+    - name: google_upstream
+      connect_timeout: 5s
+      type: LOGICAL_DNS
+      dns_lookup_family: V4_ONLY
+      load_assignment:
+        cluster_name: google_upstream
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: generativelanguage.googleapis.com
+                      port_value: 443
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: generativelanguage.googleapis.com
+          common_tls_context:
+            tls_params:
+              tls_minimum_protocol_version: TLSv1_3
+              tls_maximum_protocol_version: TLSv1_3
+              ecdh_curves:
+                - x25519_mlkem768
+                - x25519

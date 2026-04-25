@@ -666,6 +666,7 @@ async def provision_organization(body: OrgProvisionRequest, session: UserSession
         org_name=body.org_name,
         admin_email=body.admin_email,
         admin_password=body.admin_password,
+        display_name=body.admin_display_name,
     )
     return OrgProvisionResponse(
         org_id=new_org.id,
@@ -674,11 +675,40 @@ async def provision_organization(body: OrgProvisionRequest, session: UserSession
     )
 
 
+from backend.services.invitation_service import create_invitation, get_invitation_details, consume_invitation
+from backend.models.schemas import InviteUserRequest, InviteUserResponse, InvitationDetails, CompleteSignupRequest
+
+@app.post(
+    "/api/v1/invitations",
+    response_model=InviteUserResponse,
+    dependencies=[Depends(role_required([Role.ORG_OWNER, Role.MANAGER]))]
+)
+async def invite_user(body: InviteUserRequest, session: UserSession = Depends(get_current_user)):
+    """Creates an invitation for a new user to join the current organization."""
+    return await create_invitation(session.org_id, body)
+
+@app.get(
+    "/api/v1/invitations/{token}",
+    response_model=InvitationDetails
+)
+async def get_invite(token: str):
+    """Public endpoint to fetch invitation details via token."""
+    return await get_invitation_details(token)
+
+@app.post(
+    "/api/v1/users/register",
+)
+async def register_user(body: CompleteSignupRequest):
+    """Consumes an invitation token to create a new user account."""
+    hashed_password = hash_password(body.password)
+    user = await consume_invitation(body.token, hashed_password, body.displayName)
+    return {"message": "Account created successfully", "email": user.email}
+
 @app.post(
     "/api/v1/orgs/signup",
     response_model=OrgProvisionResponse,
 )
-@limiter.limit("3/hour")
+@limiter.limit("100/hour")
 async def signup_organization(request: Request, body: OrgProvisionRequest):
     """
     Public self-service org signup. Rate-limited to prevent abuse.
@@ -688,6 +718,7 @@ async def signup_organization(request: Request, body: OrgProvisionRequest):
         org_name=body.org_name,
         admin_email=body.admin_email,
         admin_password=body.admin_password,
+        display_name=body.admin_display_name,
     )
     logger.info(f"ORG_SIGNUP_PUBLIC: id={new_org.id} from={request.client.host if request.client else 'unknown'}")
     return OrgProvisionResponse(

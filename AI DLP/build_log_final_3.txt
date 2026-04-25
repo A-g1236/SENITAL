@@ -1,0 +1,170 @@
+📦 Step 1: Validating Backend Sidecar...
+  ✅ Sidecar already compiled.
+🏗️ Step 2: Building ShieldAdmin (admin)...
+🚀 Preparing build for role: admin
+  Restoring chat...
+  Excluding chat (renaming to _chat)...
+🏗️ Running Next.js build for admin...
+
+> frontend@0.1.0 build
+> next build
+
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+▲ Next.js 16.2.2 (Turbopack)
+
+  Creating an optimized production build ...
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+✓ Compiled successfully in 5.0s
+  Running TypeScript ...
+  Finished TypeScript in 3.2s ...
+  Collecting page data using 5 workers ...
+  Generating static pages using 5 workers (0/4) ...
+  Generating static pages using 5 workers (1/4) 
+  Generating static pages using 5 workers (2/4) 
+  Generating static pages using 5 workers (3/4) 
+✓ Generating static pages using 5 workers (4/4) in 320ms
+  Finalizing page optimization ...
+⚠ rewrites, redirects, and headers are not applied when exporting your application, detected (rewrites, headers). See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ○ /admin
+
+
+○  (Static)  prerendered as static content
+
+✅ Build completed for admin
+🧹 Restoring project structure...
+  🚀 Compiling Tauri wrapper...
+        Info Looking up installed tauri packages to check mismatched versions...
+     Running beforeBuildCommand `npm run build`
+
+> frontend@0.1.0 build
+> next build
+
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+▲ Next.js 16.2.2 (Turbopack)
+
+  Creating an optimized production build ...
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+✓ Compiled successfully in 4.8s
+  Running TypeScript ...
+  Finished TypeScript in 3.3s ...
+  Collecting page data using 5 workers ...
+  Generating static pages using 5 workers (0/4) ...
+  Generating static pages using 5 workers (1/4) 
+  Generating static pages using 5 workers (2/4) 
+  Generating static pages using 5 workers (3/4) 
+✓ Generating static pages using 5 workers (4/4) in 317ms
+  Finalizing page optimization ...
+⚠ rewrites, redirects, and headers are not applied when exporting your application, detected (rewrites, headers). See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ○ /admin
+
+
+○  (Static)  prerendered as static content
+
+   Compiling tauri-runtime-wry v2.10.1
+   Compiling app v0.1.0 (/Users/t/Desktop/AI DLP/frontend/src-tauri)
+   Compiling tauri v2.10.3
+   Compiling tauri-plugin-os v2.3.2
+   Compiling tauri-plugin-log v2.8.0
+   Compiling tauri-plugin-shell v2.3.5
+   Compiling tauri-plugin-fs v2.5.0
+warning: unused variable: `app`
+  --> src/lib.rs:41:13
+   |
+41 |     .setup(|app| {
+   |             ^^^ help: if this is intentional, prefix it with an underscore: `_app`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable `orgId` should have a snake case name
+ --> src/lib.rs:7:52
+  |
+7 | async fn init_tenant(app_handle: tauri::AppHandle, orgId: String) -> Result<(), String> {
+  |                                                    ^^^^^ help: convert the identifier to snake case: `org_id`
+  |
+  = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: `app` (lib) generated 2 warnings (run `cargo fix --lib -p app` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 40.19s
+       Built application at: /Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/app
+    Bundling ShieldAdmin.app (/Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/bundle/macos/ShieldAdmin.app)
+    Bundling ShieldAdmin_0.1.0_aarch64.dmg (/Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/bundle/dmg/ShieldAdmin_0.1.0_aarch64.dmg)
+     Running bundle_dmg.sh
+    Finished 2 bundles at:
+        /Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/bundle/macos/ShieldAdmin.app
+        /Users/t/Desktop/AI DLP/frontend/src-tauri/target/release/bundle/dmg/ShieldAdmin_0.1.0_aarch64.dmg
+
+  📂 Moving artifacts to dist_portable...
+🏗️ Step 2: Building ShieldEmployee (employee)...
+🚀 Preparing build for role: employee
+  Restoring chat...
+  Excluding admin (renaming to _admin)...
+🏗️ Running Next.js build for employee...
+
+> frontend@0.1.0 build
+> next build
+
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+▲ Next.js 16.2.2 (Turbopack)
+
+  Creating an optimized production build ...
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+✓ Compiled successfully in 6.1s
+  Running TypeScript ...
+Failed to type check.
+
+./src/hooks/useSecurityEvents.ts:2:34
+Type error: Cannot find module '../app/admin/types' or its corresponding type declarations.
+
+  [90m1 |[0m [36mimport[0m { useState, useEffect } [36mfrom[0m [32m'react'[0m;
+[31m[1m>[0m [90m2 |[0m [36mimport[0m { [33mSecurityEventDTO[0m } [36mfrom[0m [32m'../app/admin/types'[0m;
+  [90m  |[0m                                  [31m[1m^[0m
+  [90m3 |[0m
+  [90m4 |[0m [36mexport[0m [36mfunction[0m useSecurityEvents(pollInterval = [35m5000[0m) {
+  [90m5 |[0m   [36mconst[0m [events, setEvents] = useState<[33mSecurityEventDTO[0m[]>([]);
+Next.js build worker exited with code: 1 and signal: null
+❌ Build failed: Command failed: npm run build
+🧹 Restoring project structure...
+  🚀 Compiling Tauri wrapper...
+        Info Looking up installed tauri packages to check mismatched versions...
+     Running beforeBuildCommand `npm run build`
+
+> frontend@0.1.0 build
+> next build
+
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+▲ Next.js 16.2.2 (Turbopack)
+
+  Creating an optimized production build ...
+⚠ Specified "rewrites" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+⚠ Specified "headers" will not automatically work with "output: export". See more info here: https://nextjs.org/docs/messages/export-no-custom-routes
+✓ Compiled successfully in 6.2s
+  Running TypeScript ...
+Failed to type check.
+
+./src/hooks/useSecurityEvents.ts:2:34
+Type error: Cannot find module '../app/admin/types' or its corresponding type declarations.
+
+  [90m1 |[0m [36mimport[0m { useState, useEffect } [36mfrom[0m [32m'react'[0m;
+[31m[1m>[0m [90m2 |[0m [36mimport[0m { [33mSecurityEventDTO[0m } [36mfrom[0m [32m'../app/admin/types'[0m;
+  [90m  |[0m                                  [31m[1m^[0m
+  [90m3 |[0m
+  [90m4 |[0m [36mexport[0m [36mfunction[0m useSecurityEvents(pollInterval = [35m5000[0m) {
+  [90m5 |[0m   [36mconst[0m [events, setEvents] = useState<[33mSecurityEventDTO[0m[]>([]);
+Next.js build worker exited with code: 1 and signal: null
+beforeBuildCommand `npm run build` failed with exit code 1
+       Error beforeBuildCommand `npm run build` failed with exit code 1

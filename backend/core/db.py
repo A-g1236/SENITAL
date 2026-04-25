@@ -82,6 +82,7 @@ class MockPrisma:
         self.incident = MockCollection("incident")
         self.usagerecord = MockCollection("usagerecord")
         self.passwordresettoken = MockCollection("token")
+        self.invitation = MockCollection("invitation")
     def is_connected(self): return True
     async def connect(self): pass
     async def disconnect(self): pass
