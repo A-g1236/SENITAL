@@ -36,7 +36,8 @@ export async function secureFetch<T>(url: string, options?: RequestInit): Promis
   if (!res.ok) {
     let errorMsg = `Request failed (${res.status})`;
     try {
-      const err = await res.json();
+      const text = await res.text();
+      const err = JSON.parse(text);
       errorMsg = err.detail || err.error || errorMsg;
     } catch {
       // Non-JSON error
@@ -44,5 +45,13 @@ export async function secureFetch<T>(url: string, options?: RequestInit): Promis
     throw new Error(errorMsg);
   }
 
-  return res.json();
+  const text = await res.text();
+  try {
+    return JSON.parse(text) as T;
+  } catch (err) {
+    console.error("JSON parse error in secureFetch:", err);
+    console.error("URL:", fullUrl);
+    console.error("Response body snippet:", text.substring(0, 500));
+    throw new Error(`Invalid JSON response from server: ${text.substring(0, 50)}...`);
+  }
 }

@@ -6,7 +6,7 @@ export interface ChatMessage {
   id: number;
   role: "user" | "assistant";
   content: string;
-  redacted?: boolean;
+  redacted?: boolean | { [type: string]: number };
 }
 
 export interface ChatSession {

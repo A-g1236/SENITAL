@@ -22,3 +22,6 @@ numpy
 faker
 python-multipart
 httpx
+pypdf
+pytesseract
+Pillow

@@ -5,9 +5,9 @@ import time
 import uuid
 from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
-from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
+from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks, Request, UploadFile, File
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from backend.models.schemas import (
     ChatCompletionRequest, ChatCompletionResponse, 
@@ -69,6 +69,39 @@ app.add_middleware(
 
 # ═══ TENANT ISOLATION MIDDLEWARE ═══
 app.add_middleware(TenantMiddleware)
+
+
+
+# ═══ GLOBAL ERROR HANDLER: Convert all exceptions to JSON responses ═══
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    """
+    Global uncaught exception handler - ensures ALL errors return JSON instead of HTML.
+    This prevents the "JSON.parse: unexpected character at line 1 column 1" frontend error.
+    """
+    logger.exception(f"Unhandled exception: {exc}")
+    return JSONResponse(
+        status_code=500,
+        content={
+            "detail": "An internal server error occurred.",
+            "error_type": type(exc).__name__,
+            "message": str(exc)[:200] if str(exc) else "Internal server error"
+        }
+    )
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    """
+    Override FastAPI's default HTTPException handler to ensure JSON responses
+    for all HTTP errors (including RateLimitExceeded).
+    """
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "detail": exc.detail,
+            "error_type": type(exc).__name__
+        }
+    )
 
 @app.on_event("startup")
 async def startup_event():
@@ -151,13 +184,15 @@ async def login(request: Request, response: Response, login_req: LoginRequest):
     if user.status == "suspended":
         raise HTTPException(status_code=403, detail="Account is suspended")
         
+    # Remember-me extends session lifetime to 30 days; default is an 8-hour working day.
+    ttl_hours = 24 * 30 if login_req.remember else 8
     token_val = issue_access_token(
         sub=user.email,
         role=user.role,
         org_id=user.orgId or "default",
         uid=user.id,
         department=getattr(user, "department", None),
-        ttl_hours=8,
+        ttl_hours=ttl_hours,
     )
 
     is_production = os.getenv("ENVIRONMENT", "development").lower() == "production"
@@ -167,7 +202,7 @@ async def login(request: Request, response: Response, login_req: LoginRequest):
         httponly=True,
         secure=is_production,
         samesite="strict",
-        max_age=8 * 3600,
+        max_age=ttl_hours * 3600,
         path="/",
         domain=None,
     )
@@ -448,6 +483,120 @@ async def scan_prompt(request: ScanRequest):
         "layersTriggered": result.layers_triggered,
         "vectorDbInfo": semantic_shield.get_attack_db_info(),
     }
+
+# ═══════ FILE EXTRACTION + DLP SCAN ═══════
+# All uploaded files (PDF, images, text) are converted to text on the server,
+# scanned by the same hybrid_redactor pipeline used for chat prompts, and only
+# the redacted form is returned to the client. The original binary is never
+# persisted to disk.
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+PDF_MAX_PAGES = 50
+
+@app.post(
+    "/v1/files/extract",
+    dependencies=[Depends(role_required([Role.EMPLOYEE, Role.MANAGER, Role.ORG_OWNER]))]
+)
+@limiter.limit("30/minute")
+async def extract_file(
+    request: Request,
+    file: UploadFile = File(...),
+    session: UserSession = Depends(get_current_user),
+):
+    """
+    Extract text from PDF, image (PNG/JPG/etc), or plain-text upload, run it
+    through the DLP redactor, and return the SAFE-TO-FORWARD text + redaction
+    summary. The raw binary is held in memory only for the duration of the
+    request.
+    """
+    contents = await file.read()
+    if len(contents) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail=f"File exceeds {MAX_UPLOAD_BYTES // (1024*1024)} MB limit.")
+    if not contents:
+        raise HTTPException(status_code=400, detail="Empty file.")
+
+    name = file.filename or "upload"
+    lower = name.lower()
+    ctype = (file.content_type or "").lower()
+
+    extracted = ""
+    file_kind = "text"
+
+    try:
+        if lower.endswith(".pdf") or ctype == "application/pdf" or contents[:4] == b"%PDF":
+            file_kind = "pdf"
+            from pypdf import PdfReader
+            from io import BytesIO
+            reader = PdfReader(BytesIO(contents))
+            pages = []
+            for i, page in enumerate(reader.pages):
+                if i >= PDF_MAX_PAGES:
+                    pages.append(f"\n[truncated after {PDF_MAX_PAGES} pages]")
+                    break
+                try:
+                    pages.append(page.extract_text() or "")
+                except Exception as pe:
+                    logger.warning(f"PDF page {i} extract failed: {pe}")
+            extracted = "\n\n".join(pages).strip()
+
+        elif ctype.startswith("image/") or any(lower.endswith(ext) for ext in (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif")):
+            file_kind = "image"
+            import pytesseract
+            from PIL import Image
+            from io import BytesIO
+            try:
+                img = Image.open(BytesIO(contents))
+                extracted = pytesseract.image_to_string(img).strip()
+            except pytesseract.TesseractNotFoundError:
+                raise HTTPException(
+                    status_code=503,
+                    detail="OCR engine (tesseract) is not installed on the server."
+                )
+
+        else:
+            # Treat as text — try utf-8 then latin-1.
+            file_kind = "text"
+            try:
+                extracted = contents.decode("utf-8")
+            except UnicodeDecodeError:
+                extracted = contents.decode("latin-1", errors="replace")
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"File extract failed for {name}: {e}")
+        raise HTTPException(status_code=400, detail=f"Could not extract text from {name}.")
+
+    if not extracted.strip():
+        return {
+            "filename": name,
+            "fileKind": file_kind,
+            "redactedText": "",
+            "redactionSummary": {},
+            "originalCharCount": 0,
+            "redactedCharCount": 0,
+            "warning": "No text could be extracted from this file.",
+        }
+
+    # DLP scan — same engine that handles chat prompts.
+    cleaned, placeholder_map = await hybrid_redactor.clean_prompt(extracted)
+
+    # Summarize redactions by type (placeholder_map values look like "PERSON_1", "EMAIL_2", etc.)
+    summary: dict = {}
+    for placeholder in placeholder_map.values():
+        # Strip trailing _<n> suffix if present.
+        base = placeholder.rsplit("_", 1)[0] if "_" in placeholder and placeholder.rsplit("_", 1)[1].isdigit() else placeholder
+        summary[base] = summary.get(base, 0) + 1
+
+    return {
+        "filename": name,
+        "fileKind": file_kind,
+        "redactedText": cleaned,
+        "redactionSummary": summary,
+        "originalCharCount": len(extracted),
+        "redactedCharCount": len(cleaned),
+    }
+
 
 @app.get("/api/v1/stats")
 async def get_overview_stats(session: UserSession = Depends(get_current_user)):

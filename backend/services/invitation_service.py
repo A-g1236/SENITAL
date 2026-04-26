@@ -9,80 +9,120 @@ import os
 logger = logging.getLogger(__name__)
 
 async def create_invitation(org_id: str, invite_req: InviteUserRequest):
-    db = await get_db()
-    
-    # Check if user already exists
-    existing = await db.user.find_first(where={"email": invite_req.email.lower()})
-    if existing:
-        raise HTTPException(status_code=409, detail="User with this email already exists")
+    try:
+        db = await get_db()
+        
+        # Check if user already exists
+        try:
+            existing = await db.user.find_first(where={"email": invite_req.email.lower()})
+        except Exception as e:
+            logger.error(f"Database error checking existing user: {e}")
+            raise HTTPException(status_code=500, detail="Failed to check user existence")
+        if existing:
+            raise HTTPException(status_code=409, detail="User with this email already exists")
 
-    # Generate token
-    token = secrets.token_urlsafe(32)
-    expires_at = datetime.utcnow() + timedelta(days=7)
+        # Generate token
+        token = secrets.token_urlsafe(32)
+        expires_at = datetime.utcnow() + timedelta(days=7)
 
-    invitation = await db.invitation.create(data={
-        "email": invite_req.email.lower(),
-        "role": invite_req.role,
-        "token": token,
-        "orgId": org_id,
-        "expiresAt": expires_at
-    })
+        try:
+            invitation = await db.invitation.create(data={
+                "email": invite_req.email.lower(),
+                "role": invite_req.role,
+                "token": token,
+                "orgId": org_id,
+                "expiresAt": expires_at
+            })
+        except Exception as e:
+            logger.error(f"Database error creating invitation: {e}")
+            raise HTTPException(status_code=500, detail="Failed to create invitation")
 
-    # Generate invite URL - in production this would be the actual public URL
-    # For now we uselocalhost or env var
-    base_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
-    invite_url = f"{base_url}/signup?token={token}"
+        # Generate invite URL - in production this would be the actual public URL
+        base_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
+        invite_url = f"{base_url}/signup?token={token}"
 
-    return {
-        "token": token,
-        "invite_url": invite_url,
-        "email": invite_req.email
-    }
+        return {
+            "token": token,
+            "invite_url": invite_url,
+            "email": invite_req.email
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("Unexpected error in create_invitation")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 async def get_invitation_details(token: str) -> InvitationDetails:
-    db = await get_db()
-    invitation = await db.invitation.find_first(
-        where={
-            "token": token,
-            "expiresAt": {"gt": datetime.utcnow()}
-        },
-        include={"org": True}
-    )
-
-    if not invitation:
-        raise HTTPException(status_code=404, detail="Invitation not found or expired")
-
-    org_name = invitation.org.name if invitation.org else "Unknown Organization"
-    
-    return InvitationDetails(
-        email=invitation.email,
-        orgName=org_name,
-        role=invitation.role
-    )
+    try:
+        db = await get_db()
+        try:
+            invitation = await db.invitation.find_first(
+                where={
+                    "token": token,
+                    "expiresAt": {"gt": datetime.utcnow()}
+                },
+                include={"org": True}
+            )
+        except Exception as e:
+            logger.error(f"Database error fetching invitation: {e}")
+            raise HTTPException(status_code=500, detail="Failed to retrieve invitation")
+        
+        if not invitation:
+            raise HTTPException(status_code=404, detail="Invitation not found or expired")
+        
+        org_name = invitation.org.name if invitation.org else "Unknown Organization"
+        
+        return InvitationDetails(
+            email=invitation.email,
+            orgName=org_name,
+            role=invitation.role
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("Unexpected error in get_invitation_details")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 async def consume_invitation(token: str, password_hash: str, display_name: str):
-    db = await get_db()
-    invitation = await db.invitation.find_first(
-        where={
-            "token": token,
-            "expiresAt": {"gt": datetime.utcnow()}
-        }
-    )
-
-    if not invitation:
-        raise HTTPException(status_code=404, detail="Invitation not found or expired")
-
-    # Create the user
-    user = await db.user.create(data={
-        "email": invitation.email,
-        "password_hash": password_hash,
-        "displayName": display_name,
-        "role": invitation.role,
-        "orgId": invitation.orgId,
-        "status": "active"
-    })
-
-    # Delete the invitation
-    await db.invitation.delete(where={"id": invitation.id})
-
-    return user
+    try:
+        db = await get_db()
+        try:
+            invitation = await db.invitation.find_first(
+                where={
+                    "token": token,
+                    "expiresAt": {"gt": datetime.utcnow()}
+                }
+            )
+        except Exception as e:
+            logger.error(f"Database error fetching invitation: {e}")
+            raise HTTPException(status_code=500, detail="Failed to retrieve invitation")
+        
+        if not invitation:
+            raise HTTPException(status_code=404, detail="Invitation not found or expired")
+        
+        # Create the user
+        try:
+            user = await db.user.create(data={
+                "email": invitation.email,
+                "password_hash": password_hash,
+                "displayName": display_name,
+                "role": invitation.role,
+                "orgId": invitation.orgId,
+                "status": "active"
+            })
+        except Exception as e:
+            logger.error(f"Database error creating user: {e}")
+            raise HTTPException(status_code=500, detail="Failed to create user account")
+        
+        # Delete the invitation
+        try:
+            await db.invitation.delete(where={"id": invitation.id})
+        except Exception as e:
+            logger.warning(f"Failed to delete consumed invitation: {e}")
+        
+        return user
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("Unexpected error in consume_invitation")
+        raise HTTPException(status_code=500, detail="Internal server error")

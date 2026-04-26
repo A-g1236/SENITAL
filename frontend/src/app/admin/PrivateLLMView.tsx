@@ -61,7 +61,7 @@ export default function PrivateLLMView({ llms, loading, onRefresh }: {
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
       <div className="flex items-center justify-between">
-        <div className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-2">
+        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
           <HardDrive className="w-3.5 h-3.5" />
           {loading ? "Loading..." : `${llms.length} Private LLM${llms.length !== 1 ? "s" : ""} Configured`}
         </div>
@@ -71,11 +71,11 @@ export default function PrivateLLMView({ llms, loading, onRefresh }: {
       </div>
 
       {/* Supported Engines Info */}
-      <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4">
-        <div className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-3">Supported Engines</div>
+      <div className="bg-white border border-slate-200 rounded-xl p-4">
+        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3">Supported Engines</div>
         <div className="flex flex-wrap gap-2">
           {ENGINES.filter(e => e.id !== "custom").map(e => (
-            <span key={e.id} className="px-2.5 py-1 bg-zinc-900 border border-zinc-800 rounded text-[10px] font-bold text-zinc-400">{e.name}</span>
+            <span key={e.id} className="px-2.5 py-1 bg-slate-50 border border-slate-200 rounded text-[10px] font-bold text-slate-500">{e.name}</span>
           ))}
         </div>
       </div>
@@ -88,13 +88,13 @@ export default function PrivateLLMView({ llms, loading, onRefresh }: {
         ) : (
           <div className="space-y-3">
             {llms.map(llm => (
-              <div key={llm.id} className="border border-zinc-800 rounded-lg p-4 hover:border-zinc-700 transition-all group">
+              <div key={llm.id} className="border border-slate-200 rounded-lg p-4 hover:border-slate-300 transition-all group">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-3">
-                    <div className={cn("w-2.5 h-2.5 rounded-full", llm.status === "connected" ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.6)]" : llm.status === "testing" ? "bg-amber-500 animate-pulse" : "bg-zinc-700")} />
+                    <div className={cn("w-2.5 h-2.5 rounded-full", llm.status === "connected" ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.6)]" : llm.status === "testing" ? "bg-amber-500 animate-pulse" : "bg-slate-300")} />
                     <div>
-                      <div className="text-[13px] font-bold text-zinc-200">{llm.name}</div>
-                      <div className="text-[10px] font-mono text-zinc-600">{llm.engine} · {llm.model}</div>
+                      <div className="text-[13px] font-bold text-slate-800">{llm.name}</div>
+                      <div className="text-[10px] font-mono text-slate-400">{llm.engine} · {llm.model}</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -107,11 +107,11 @@ export default function PrivateLLMView({ llms, loading, onRefresh }: {
                   </div>
                 </div>
                 <div className="grid grid-cols-5 gap-4 text-[10px]">
-                  <div><span className="text-zinc-600 font-bold uppercase tracking-wider">Endpoint</span><div className="font-mono text-zinc-400 mt-0.5 truncate">{llm.endpoint}</div></div>
-                  <div><span className="text-zinc-600 font-bold uppercase tracking-wider">Purpose</span><div className="text-zinc-400 mt-0.5 capitalize">{llm.purpose}</div></div>
-                  <div><span className="text-zinc-600 font-bold uppercase tracking-wider">Context</span><div className="font-mono text-zinc-400 mt-0.5 tabular-nums">{llm.contextWindow.toLocaleString()}</div></div>
-                  <div><span className="text-zinc-600 font-bold uppercase tracking-wider">GPU Layers</span><div className="font-mono text-zinc-400 mt-0.5 tabular-nums">{llm.gpuLayers}</div></div>
-                  <div><span className="text-zinc-600 font-bold uppercase tracking-wider">Latency</span><div className="font-mono text-zinc-400 mt-0.5 tabular-nums">{llm.latencyMs ? `${llm.latencyMs}ms` : "—"}</div></div>
+                  <div><span className="text-slate-400 font-bold uppercase tracking-wider">Endpoint</span><div className="font-mono text-slate-500 mt-0.5 truncate">{llm.endpoint}</div></div>
+                  <div><span className="text-slate-400 font-bold uppercase tracking-wider">Purpose</span><div className="text-slate-500 mt-0.5 capitalize">{llm.purpose}</div></div>
+                  <div><span className="text-slate-400 font-bold uppercase tracking-wider">Context</span><div className="font-mono text-slate-500 mt-0.5 tabular-nums">{llm.contextWindow.toLocaleString()}</div></div>
+                  <div><span className="text-slate-400 font-bold uppercase tracking-wider">GPU Layers</span><div className="font-mono text-slate-500 mt-0.5 tabular-nums">{llm.gpuLayers}</div></div>
+                  <div><span className="text-slate-400 font-bold uppercase tracking-wider">Latency</span><div className="font-mono text-slate-500 mt-0.5 tabular-nums">{llm.latencyMs ? `${llm.latencyMs}ms` : "—"}</div></div>
                 </div>
               </div>
             ))}
@@ -153,53 +153,53 @@ function AddLLMModal({ onClose, onAdd }: { onClose: () => void; onAdd: (d: any) 
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} onClick={e => e.stopPropagation()} className="w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-xl shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 sticky top-0 bg-zinc-900 z-10">
-          <div><div className="text-sm font-bold text-zinc-200">Connect Private LLM</div><div className="text-[10px] text-zinc-600">All inference runs on your infrastructure.</div></div>
-          <button onClick={onClose} className="text-zinc-600 hover:text-zinc-300"><X className="w-5 h-5" /></button>
+      <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} onClick={e => e.stopPropagation()} className="w-full max-w-lg bg-slate-50 border border-slate-200 rounded-xl shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 sticky top-0 bg-slate-50 z-10">
+          <div><div className="text-sm font-bold text-slate-800">Connect Private LLM</div><div className="text-[10px] text-slate-400">All inference runs on your infrastructure.</div></div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-700"><X className="w-5 h-5" /></button>
         </div>
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div>
-            <label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Engine</label>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Engine</label>
             <div className="grid grid-cols-3 gap-2 max-h-[200px] overflow-y-auto">
               {ENGINES.map(e => (
                 <button key={e.id} type="button" onClick={() => handleEngineChange(e.id)} className={cn("px-3 py-2 rounded-lg text-left border transition-all",
-                  engine === e.id ? "bg-zinc-800 border-zinc-700 text-zinc-200" : "border-zinc-800 text-zinc-600 hover:text-zinc-400 hover:border-zinc-700"
+                  engine === e.id ? "bg-slate-100 border-slate-300 text-slate-800" : "border-slate-200 text-slate-400 hover:text-slate-500 hover:border-slate-300"
                 )}>
                   <div className="text-[11px] font-bold">{e.name}</div>
-                  <div className="text-[9px] text-zinc-600 mt-0.5 line-clamp-1">{e.desc}</div>
+                  <div className="text-[9px] text-slate-400 mt-0.5 line-clamp-1">{e.desc}</div>
                 </button>
               ))}
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Display Name</label>
-              <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Local Llama 3" className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 placeholder-zinc-700 outline-none focus:border-zinc-700" /></div>
-            <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Model ID</label>
-              <input type="text" value={model} onChange={e => setModel(e.target.value)} placeholder="e.g. llama3.2:8b" className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 placeholder-zinc-700 outline-none focus:border-zinc-700 font-mono" /></div>
+            <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Display Name</label>
+              <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Local Llama 3" className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 placeholder-slate-400 outline-none focus:border-slate-300" /></div>
+            <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Model ID</label>
+              <input type="text" value={model} onChange={e => setModel(e.target.value)} placeholder="e.g. llama3.2:8b" className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 placeholder-slate-400 outline-none focus:border-slate-300 font-mono" /></div>
           </div>
-          <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Endpoint URL</label>
-            <input type="text" value={endpoint} onChange={e => setEndpoint(e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 placeholder-zinc-700 outline-none focus:border-zinc-700 font-mono" /></div>
-          <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Purpose</label>
+          <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Endpoint URL</label>
+            <input type="text" value={endpoint} onChange={e => setEndpoint(e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 placeholder-slate-400 outline-none focus:border-slate-300 font-mono" /></div>
+          <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Purpose</label>
             <div className="grid grid-cols-2 gap-2">
               {PURPOSES.map(p => (
                 <button key={p.id} type="button" onClick={() => setPurpose(p.id)} className={cn("px-3 py-2 rounded-lg text-left border transition-all",
-                  purpose === p.id ? "bg-zinc-800 border-zinc-700" : "border-zinc-800 text-zinc-600 hover:border-zinc-700"
-                )}><div className="text-[11px] font-bold text-zinc-300">{p.label}</div><div className="text-[9px] text-zinc-600">{p.desc}</div></button>
+                  purpose === p.id ? "bg-slate-100 border-slate-300" : "border-slate-200 text-slate-400 hover:border-slate-300"
+                )}><div className="text-[11px] font-bold text-slate-700">{p.label}</div><div className="text-[9px] text-slate-400">{p.desc}</div></button>
               ))}
             </div>
           </div>
           <div className="grid grid-cols-3 gap-4">
-            <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Max Tokens</label>
-              <input type="number" value={maxTokens} onChange={e => setMaxTokens(+e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 outline-none focus:border-zinc-700 font-mono tabular-nums" /></div>
-            <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Context Window</label>
-              <input type="number" value={contextWindow} onChange={e => setContextWindow(+e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 outline-none focus:border-zinc-700 font-mono tabular-nums" /></div>
-            <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">GPU Layers</label>
-              <input type="number" value={gpuLayers} onChange={e => setGpuLayers(+e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 outline-none focus:border-zinc-700 font-mono tabular-nums" /></div>
+            <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Max Tokens</label>
+              <input type="number" value={maxTokens} onChange={e => setMaxTokens(+e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 outline-none focus:border-slate-300 font-mono tabular-nums" /></div>
+            <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Context Window</label>
+              <input type="number" value={contextWindow} onChange={e => setContextWindow(+e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 outline-none focus:border-slate-300 font-mono tabular-nums" /></div>
+            <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">GPU Layers</label>
+              <input type="number" value={gpuLayers} onChange={e => setGpuLayers(+e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 outline-none focus:border-slate-300 font-mono tabular-nums" /></div>
           </div>
           <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 border border-zinc-800 rounded-lg text-[11px] font-bold text-zinc-500 hover:text-zinc-300 hover:border-zinc-700 transition-all">Cancel</button>
-            <button type="submit" disabled={submitting} className="flex-1 px-4 py-2.5 bg-emerald-500 text-zinc-950 rounded-lg text-[11px] font-bold hover:bg-emerald-400 transition-all disabled:opacity-50">
+            <button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 border border-slate-200 rounded-lg text-[11px] font-bold text-slate-500 hover:text-slate-700 hover:border-slate-300 transition-all">Cancel</button>
+            <button type="submit" disabled={submitting} className="flex-1 px-4 py-2.5 bg-emerald-500 text-white rounded-lg text-[11px] font-bold hover:bg-emerald-400 transition-all disabled:opacity-50">
               {submitting ? "Connecting..." : "Connect LLM"}
             </button>
           </div>

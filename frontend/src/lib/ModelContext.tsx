@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, ReactNode } from "react";
 
-type ModelType = "gpt-4o" | "claude-3-5" | "gemini-1.5" | "deepseek-v3";
+export type ModelType = "gpt-4o" | "claude-3-5" | "gemini-1.5" | "deepseek-v3";
 
 interface ModelContextType {
   activeModel: ModelType;

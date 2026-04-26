@@ -36,7 +36,7 @@ const ROLE_MAP: Record<Role, { label: string; color: string; bg: string }> = {
   manager: { label: "Manager", color: "text-blue-400", bg: "bg-blue-500/10 border-blue-500/20" },
   analyst: { label: "Analyst", color: "text-purple-400", bg: "bg-purple-500/10 border-purple-500/20" },
   employee: { label: "Employee", color: "text-emerald-400", bg: "bg-emerald-500/10 border-emerald-500/20" },
-  viewer: { label: "Viewer", color: "text-zinc-400", bg: "bg-zinc-500/10 border-zinc-500/20" },
+  viewer: { label: "Viewer", color: "text-slate-500", bg: "bg-slate-100 border-slate-200" },
 };
 
 const STATUS_MAP: Record<string, { color: string; dot: string }> = {
@@ -105,7 +105,7 @@ export default function UserManagementView({ users, loading, onRefresh }: {
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <div className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-2">
+        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
           <Users2 className="w-3.5 h-3.5" />
           {loading ? "Loading..." : `${users.length} User${users.length !== 1 ? "s" : ""} · ${users.filter(u => u.status === "active").length} Active`}
         </div>
@@ -117,14 +117,14 @@ export default function UserManagementView({ users, loading, onRefresh }: {
       {/* Filters */}
       <div className="flex items-center gap-3">
         <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-600" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
           <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search users..."
-            className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-9 py-2 text-[12px] text-zinc-200 placeholder-zinc-600 outline-none focus:border-zinc-700" />
+            className="w-full bg-slate-50 border border-slate-200 rounded-lg px-9 py-2 text-[12px] text-slate-800 placeholder-slate-400 outline-none focus:border-slate-300" />
         </div>
-        <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-1">
+        <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg p-1">
           {["all", ...Object.keys(ROLE_MAP)].map(r => (
             <button key={r} onClick={() => setRoleFilter(r)} className={cn("px-2.5 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all",
-              roleFilter === r ? "bg-zinc-800 text-zinc-200" : "text-zinc-600 hover:text-zinc-400"
+              roleFilter === r ? "bg-slate-100 text-slate-800" : "text-slate-400 hover:text-slate-500"
             )}>{r === "all" ? "All" : ROLE_MAP[r as Role]?.label || r}</button>
           ))}
         </div>
@@ -139,21 +139,21 @@ export default function UserManagementView({ users, loading, onRefresh }: {
         ) : (
           <div className="space-y-2">
             {filtered.map(u => (
-              <div key={u.id} className="flex items-center gap-4 px-4 py-3 rounded-lg border border-zinc-800/50 hover:border-zinc-700 hover:bg-zinc-900/30 transition-all group">
+              <div key={u.id} className="flex items-center gap-4 px-4 py-3 rounded-lg border border-slate-200/50 hover:border-slate-300 hover:bg-slate-50/30 transition-all group">
                 {/* Avatar */}
-                <div className="w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-bold text-zinc-950 flex-shrink-0" style={{ backgroundColor: u.avatar }}>
+                <div className="w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-bold text-white flex-shrink-0" style={{ backgroundColor: u.avatar }}>
                   {u.displayName.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase()}
                 </div>
                 {/* Info */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-[13px] font-semibold text-zinc-200 truncate">{u.displayName}</span>
+                    <span className="text-[13px] font-semibold text-slate-800 truncate">{u.displayName}</span>
                     <span className={cn("text-[9px] font-bold px-2 py-0.5 rounded border uppercase tracking-wider", ROLE_MAP[u.role]?.bg)}>{ROLE_MAP[u.role]?.label}</span>
                     {u.mfaEnabled && <Fingerprint className="w-3 h-3 text-emerald-500" />}
                   </div>
                   <div className="flex items-center gap-3 mt-0.5">
-                    <span className="text-[11px] font-mono text-zinc-600 truncate">{u.email}</span>
-                    {u.department && <><span className="text-zinc-800">·</span><span className="text-[11px] text-zinc-600 flex items-center gap-1"><Building2 className="w-3 h-3" />{u.department}</span></>}
+                    <span className="text-[11px] font-mono text-slate-400 truncate">{u.email}</span>
+                    {u.department && <><span className="text-slate-300">·</span><span className="text-[11px] text-slate-400 flex items-center gap-1"><Building2 className="w-3 h-3" />{u.department}</span></>}
                   </div>
                 </div>
                 {/* Status */}
@@ -162,11 +162,11 @@ export default function UserManagementView({ users, loading, onRefresh }: {
                 </div>
                 {/* Actions */}
                 <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <button onClick={() => setEditingUser(u)} className="p-1.5 rounded-md hover:bg-zinc-800 text-zinc-600 hover:text-zinc-300 transition-all" title="Configure"><Settings2 className="w-3.5 h-3.5" /></button>
-                  <button onClick={() => handleSuspend(u)} className="p-1.5 rounded-md hover:bg-zinc-800 text-zinc-600 hover:text-amber-400 transition-all" title={u.status === "suspended" ? "Activate" : "Suspend"}>
+                  <button onClick={() => setEditingUser(u)} className="p-1.5 rounded-md hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-all" title="Configure"><Settings2 className="w-3.5 h-3.5" /></button>
+                  <button onClick={() => handleSuspend(u)} className="p-1.5 rounded-md hover:bg-slate-100 text-slate-400 hover:text-amber-400 transition-all" title={u.status === "suspended" ? "Activate" : "Suspend"}>
                     {u.status === "suspended" ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                   </button>
-                  <button onClick={() => handleDelete(u.id, u.displayName)} className="p-1.5 rounded-md hover:bg-zinc-800 text-zinc-600 hover:text-rose-400 transition-all" title="Remove"><Trash2 className="w-3.5 h-3.5" /></button>
+                  <button onClick={() => handleDelete(u.id, u.displayName)} className="p-1.5 rounded-md hover:bg-slate-100 text-slate-400 hover:text-rose-400 transition-all" title="Remove"><Trash2 className="w-3.5 h-3.5" /></button>
                 </div>
               </div>
             ))}
@@ -202,9 +202,9 @@ function AddUserModal({ onClose, onAdd, inviteLink }: { onClose: () => void; onA
 
   return (
     <Overlay onClose={onClose}>
-      <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800">
-        <div><div className="text-sm font-bold text-zinc-200">Invite User</div><div className="text-[10px] text-zinc-600">They&apos;ll receive an invitation email.</div></div>
-        <button onClick={onClose}><X className="w-5 h-5 text-zinc-600" /></button>
+      <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+        <div><div className="text-sm font-bold text-slate-800">Invite User</div><div className="text-[10px] text-slate-400">They&apos;ll receive an invitation email.</div></div>
+        <button onClick={onClose}><X className="w-5 h-5 text-slate-400" /></button>
       </div>
       
       {inviteLink ? (
@@ -214,8 +214,8 @@ function AddUserModal({ onClose, onAdd, inviteLink }: { onClose: () => void; onA
               <Check className="w-6 h-6 text-emerald-500" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-sm font-bold text-zinc-200">Invitation Ready</h3>
-              <p className="text-[11px] text-zinc-500">Share this link with the user to let them join your organization.</p>
+              <h3 className="text-sm font-bold text-slate-800">Invitation Ready</h3>
+              <p className="text-[11px] text-slate-500">Share this link with the user to let them join your organization.</p>
             </div>
           </div>
           
@@ -223,11 +223,11 @@ function AddUserModal({ onClose, onAdd, inviteLink }: { onClose: () => void; onA
             <input 
               readOnly 
               value={inviteLink} 
-              className="w-full bg-zinc-950 border border-zinc-800 rounded-lg pl-4 pr-12 py-3 text-[11px] font-mono text-zinc-400 outline-none"
+              className="w-full bg-white border border-slate-200 rounded-lg pl-4 pr-12 py-3 text-[11px] font-mono text-slate-500 outline-none"
             />
             <button 
               onClick={copyLink}
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-2 hover:bg-zinc-800 rounded-md text-zinc-500 hover:text-zinc-200 transition-all"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-2 hover:bg-slate-100 rounded-md text-slate-500 hover:text-slate-800 transition-all"
             >
               <Plus className="w-4 h-4 rotate-45" /> {/* Use a different icon or just Plus for now */}
             </button>
@@ -235,7 +235,7 @@ function AddUserModal({ onClose, onAdd, inviteLink }: { onClose: () => void; onA
           
           <button 
             onClick={onClose}
-            className="w-full px-4 py-3 bg-zinc-800 text-zinc-200 rounded-lg text-[11px] font-bold hover:bg-zinc-700 transition-all"
+            className="w-full px-4 py-3 bg-slate-100 text-slate-800 rounded-lg text-[11px] font-bold hover:bg-slate-300 transition-all"
           >
             Done
           </button>
@@ -247,11 +247,11 @@ function AddUserModal({ onClose, onAdd, inviteLink }: { onClose: () => void; onA
             <Field label="Department" value={dept} onChange={setDept} placeholder="Engineering" />
           </div>
           <div>
-            <label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Role</label>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Role</label>
             <div className="grid grid-cols-3 gap-2">
               {(Object.keys(ROLE_MAP) as Role[]).map(r => (
                 <button key={r} type="button" onClick={() => setRole(r)} className={cn("px-3 py-2 rounded-lg text-left border transition-all",
-                  role === r ? "bg-zinc-800 border-zinc-700" : "border-zinc-800 hover:border-zinc-700"
+                  role === r ? "bg-slate-100 border-slate-300" : "border-slate-200 hover:border-slate-300"
                 )}>
                   <div className={cn("text-[11px] font-bold", ROLE_MAP[r].color)}>{ROLE_MAP[r].label}</div>
                 </button>
@@ -259,8 +259,8 @@ function AddUserModal({ onClose, onAdd, inviteLink }: { onClose: () => void; onA
             </div>
           </div>
           <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 border border-zinc-800 rounded-lg text-[11px] font-bold text-zinc-500 hover:border-zinc-700">Cancel</button>
-            <button type="submit" disabled={sub} className="flex-1 px-4 py-2.5 bg-emerald-500 text-zinc-950 rounded-lg text-[11px] font-bold hover:bg-emerald-400 disabled:opacity-50">{sub ? "Generating..." : "Generate Invite"}</button>
+            <button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 border border-slate-200 rounded-lg text-[11px] font-bold text-slate-500 hover:border-slate-300">Cancel</button>
+            <button type="submit" disabled={sub} className="flex-1 px-4 py-2.5 bg-emerald-500 text-white rounded-lg text-[11px] font-bold hover:bg-emerald-400 disabled:opacity-50">{sub ? "Generating..." : "Generate Invite"}</button>
           </div>
         </form>
       )}
@@ -292,21 +292,21 @@ function EditUserModal({ user, onClose, onSave }: { user: UserDTO; onClose: () =
 
   return (
     <Overlay onClose={onClose} wide>
-      <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800">
+      <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-bold text-zinc-950" style={{ backgroundColor: user.avatar }}>
+          <div className="w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-bold text-white" style={{ backgroundColor: user.avatar }}>
             {user.displayName.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase()}
           </div>
-          <div><div className="text-sm font-bold text-zinc-200">{user.displayName}</div><div className="text-[10px] font-mono text-zinc-600">{user.email}</div></div>
+          <div><div className="text-sm font-bold text-slate-800">{user.displayName}</div><div className="text-[10px] font-mono text-slate-400">{user.email}</div></div>
         </div>
-        <button onClick={onClose}><X className="w-5 h-5 text-zinc-600" /></button>
+        <button onClick={onClose}><X className="w-5 h-5 text-slate-400" /></button>
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-zinc-800">
+      <div className="flex border-b border-slate-200">
         {([["general", "General"], ["permissions", "Permissions"], ["limits", "Limits & Policies"]] as const).map(([id, label]) => (
           <button key={id} onClick={() => setSection(id)} className={cn("px-5 py-3 text-[11px] font-bold uppercase tracking-wider transition-all border-b-2",
-            section === id ? "text-zinc-200 border-emerald-500" : "text-zinc-600 border-transparent hover:text-zinc-400"
+            section === id ? "text-slate-800 border-emerald-500" : "text-slate-400 border-transparent hover:text-slate-500"
           )}>{label}</button>
         ))}
       </div>
@@ -315,18 +315,18 @@ function EditUserModal({ user, onClose, onSave }: { user: UserDTO; onClose: () =
         {section === "general" && (
           <>
             <div>
-              <label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Role</label>
+              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Role</label>
               <div className="grid grid-cols-3 gap-2">
                 {(Object.keys(ROLE_MAP) as Role[]).map(r => (
                   <button key={r} type="button" onClick={() => setRole(r)} className={cn("px-3 py-2 rounded-lg text-left border transition-all",
-                    role === r ? "bg-zinc-800 border-zinc-700" : "border-zinc-800 hover:border-zinc-700"
+                    role === r ? "bg-slate-100 border-slate-300" : "border-slate-200 hover:border-slate-300"
                   )}><div className={cn("text-[11px] font-bold", ROLE_MAP[r].color)}>{ROLE_MAP[r].label}</div></button>
                 ))}
               </div>
             </div>
             <Field label="Department" value={dept} onChange={setDept} placeholder="Engineering" />
-            <div className="flex items-center justify-between px-4 py-3 bg-zinc-900/50 border border-zinc-800 rounded-lg">
-              <div><div className="text-[12px] font-semibold text-zinc-300">Multi-Factor Authentication</div><div className="text-[10px] text-zinc-600">Require MFA for this user&apos;s login</div></div>
+            <div className="flex items-center justify-between px-4 py-3 bg-slate-50/50 border border-slate-200 rounded-lg">
+              <div><div className="text-[12px] font-semibold text-slate-700">Multi-Factor Authentication</div><div className="text-[10px] text-slate-400">Require MFA for this user&apos;s login</div></div>
               <Toggle enabled={mfa} onToggle={() => setMfa(!mfa)} />
             </div>
           </>
@@ -335,8 +335,8 @@ function EditUserModal({ user, onClose, onSave }: { user: UserDTO; onClose: () =
         {section === "permissions" && (
           <div className="space-y-2">
             {PERM_LABELS.map(p => (
-              <div key={p.key} className="flex items-center justify-between px-4 py-3 bg-zinc-900/50 border border-zinc-800 rounded-lg hover:border-zinc-700 transition-all">
-                <div><div className="text-[12px] font-semibold text-zinc-300">{p.label}</div><div className="text-[10px] text-zinc-600">{p.desc}</div></div>
+              <div key={p.key} className="flex items-center justify-between px-4 py-3 bg-slate-50/50 border border-slate-200 rounded-lg hover:border-slate-300 transition-all">
+                <div><div className="text-[12px] font-semibold text-slate-700">{p.label}</div><div className="text-[10px] text-slate-400">{p.desc}</div></div>
                 <Toggle enabled={perms[p.key] as boolean} onToggle={() => togglePerm(p.key)} />
               </div>
             ))}
@@ -346,37 +346,37 @@ function EditUserModal({ user, onClose, onSave }: { user: UserDTO; onClose: () =
         {section === "limits" && (
           <div className="space-y-4">
             <div>
-              <label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Max Daily Requests</label>
+              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Max Daily Requests</label>
               <input type="number" value={maxReq} onChange={e => setMaxReq(+e.target.value)}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 outline-none focus:border-zinc-700 font-mono tabular-nums" />
-              <p className="text-[10px] text-zinc-700 mt-1">Set to -1 for unlimited.</p>
+                className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 outline-none focus:border-slate-300 font-mono tabular-nums" />
+              <p className="text-[10px] text-slate-300 mt-1">Set to -1 for unlimited.</p>
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Redaction Level</label>
+              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Redaction Level</label>
               <div className="grid grid-cols-3 gap-2">
                 {(["strict", "standard", "relaxed"] as const).map(l => (
                   <button key={l} type="button" onClick={() => setRedaction(l)} className={cn("px-3 py-2.5 rounded-lg border text-center transition-all",
-                    redaction === l ? "bg-zinc-800 border-zinc-700" : "border-zinc-800 hover:border-zinc-700"
+                    redaction === l ? "bg-slate-100 border-slate-300" : "border-slate-200 hover:border-slate-300"
                   )}>
                     <div className={cn("text-[11px] font-bold capitalize", l === "strict" ? "text-rose-400" : l === "standard" ? "text-amber-400" : "text-emerald-400")}>{l}</div>
-                    <div className="text-[9px] text-zinc-600 mt-0.5">{l === "strict" ? "All PII redacted" : l === "standard" ? "Balanced" : "Minimal redaction"}</div>
+                    <div className="text-[9px] text-slate-400 mt-0.5">{l === "strict" ? "All PII redacted" : l === "standard" ? "Balanced" : "Minimal redaction"}</div>
                   </button>
                 ))}
               </div>
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Data Retention (days)</label>
+              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Data Retention (days)</label>
               <input type="number" value={retention} onChange={e => setRetention(+e.target.value)}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 outline-none focus:border-zinc-700 font-mono tabular-nums" />
-              <p className="text-[10px] text-zinc-700 mt-1">How long to retain audit logs for this user. 0 = no retention.</p>
+                className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 outline-none focus:border-slate-300 font-mono tabular-nums" />
+              <p className="text-[10px] text-slate-300 mt-1">How long to retain audit logs for this user. 0 = no retention.</p>
             </div>
           </div>
         )}
       </div>
 
-      <div className="px-6 py-4 border-t border-zinc-800 flex gap-3">
-        <button onClick={onClose} className="flex-1 px-4 py-2.5 border border-zinc-800 rounded-lg text-[11px] font-bold text-zinc-500 hover:border-zinc-700">Cancel</button>
-        <button onClick={save} disabled={sub} className="flex-1 px-4 py-2.5 bg-emerald-500 text-zinc-950 rounded-lg text-[11px] font-bold hover:bg-emerald-400 disabled:opacity-50">{sub ? "Saving..." : "Save Changes"}</button>
+      <div className="px-6 py-4 border-t border-slate-200 flex gap-3">
+        <button onClick={onClose} className="flex-1 px-4 py-2.5 border border-slate-200 rounded-lg text-[11px] font-bold text-slate-500 hover:border-slate-300">Cancel</button>
+        <button onClick={save} disabled={sub} className="flex-1 px-4 py-2.5 bg-emerald-500 text-white rounded-lg text-[11px] font-bold hover:bg-emerald-400 disabled:opacity-50">{sub ? "Saving..." : "Save Changes"}</button>
       </div>
     </Overlay>
   );
@@ -386,7 +386,7 @@ function EditUserModal({ user, onClose, onSave }: { user: UserDTO; onClose: () =
 function Overlay({ children, onClose, wide }: { children: React.ReactNode; onClose: () => void; wide?: boolean }) {
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} onClick={e => e.stopPropagation()} className={cn("w-full bg-zinc-900 border border-zinc-800 rounded-xl shadow-2xl overflow-hidden", wide ? "max-w-lg" : "max-w-md")}>
+      <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} onClick={e => e.stopPropagation()} className={cn("w-full bg-slate-50 border border-slate-200 rounded-xl shadow-2xl overflow-hidden", wide ? "max-w-lg" : "max-w-md")}>
         {children}
       </motion.div>
     </motion.div>
@@ -396,9 +396,9 @@ function Overlay({ children, onClose, wide }: { children: React.ReactNode; onClo
 function Field({ label, value, onChange, placeholder, type }: { label: string; value: string; onChange: (v: string) => void; placeholder: string; type?: string }) {
   return (
     <div>
-      <label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">{label}</label>
+      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">{label}</label>
       <input type={type || "text"} value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
-        className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 placeholder-zinc-700 outline-none focus:border-zinc-700 transition-colors" />
+        className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 placeholder-slate-400 outline-none focus:border-slate-300 transition-colors" />
     </div>
   );
 }
@@ -406,9 +406,9 @@ function Field({ label, value, onChange, placeholder, type }: { label: string; v
 function Toggle({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) {
   return (
     <button onClick={onToggle} className={cn("w-10 h-5.5 rounded-full p-0.5 flex items-center transition-all",
-      enabled ? "bg-emerald-500/20 border border-emerald-500/30" : "bg-zinc-800 border border-zinc-700"
+      enabled ? "bg-emerald-500/20 border border-emerald-500/30" : "bg-slate-100 border border-slate-300"
     )}>
-      <div className={cn("w-4 h-4 rounded-full transition-all", enabled ? "bg-emerald-500 translate-x-[18px]" : "bg-zinc-600 translate-x-0")} />
+      <div className={cn("w-4 h-4 rounded-full transition-all", enabled ? "bg-emerald-500 translate-x-[18px]" : "bg-slate-300 translate-x-0")} />
     </button>
   );
 }

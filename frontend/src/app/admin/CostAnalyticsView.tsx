@@ -96,17 +96,17 @@ export default function CostAnalyticsView() {
               {Object.entries(data.byModel).map(([model, stats]) => (
                 <div key={model} className="space-y-1.5">
                   <div className="flex items-center justify-between text-[11px] font-bold">
-                    <span className="text-zinc-200 uppercase tracking-tighter shrink-0">{model}</span>
-                    <span className="text-zinc-600 font-mono tabular-nums">${stats.cost.toFixed(4)}</span>
+                    <span className="text-slate-800 uppercase tracking-tighter shrink-0">{model}</span>
+                    <span className="text-slate-400 font-mono tabular-nums">${stats.cost.toFixed(4)}</span>
                   </div>
-                  <div className="relative h-2 bg-zinc-900 rounded-full overflow-hidden border border-zinc-800">
+                  <div className="relative h-2 bg-slate-50 rounded-full overflow-hidden border border-slate-200">
                     <motion.div 
                       initial={{ width: 0 }}
                       animate={{ width: `${(stats.cost / Math.max(0.0001, data.totalSpend)) * 100}%` }}
                       className="absolute inset-y-0 left-0 bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.3)]"
                     />
                   </div>
-                  <div className="flex justify-between text-[9px] font-mono text-zinc-700">
+                  <div className="flex justify-between text-[9px] font-mono text-slate-300">
                     <span>{stats.requests} requests</span>
                     <span>{stats.tokens.toLocaleString()} tokens</span>
                   </div>
@@ -119,16 +119,16 @@ export default function CostAnalyticsView() {
         {/* Spend by Department */}
         <div className="col-span-12 xl:col-span-5">
           <Panel title="Department Distribution" badge="Spend" icon={<Building2 className="w-3.5 h-3.5" />}>
-            <div className="divide-y divide-zinc-800/50">
+            <div className="divide-y divide-slate-200">
               {Object.entries(data.byDepartment).map(([dept, stats]) => (
                 <div key={dept} className="py-2.5 flex items-center justify-between group cursor-default">
                   <div className="flex items-center gap-2">
                     <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                    <span className="text-[11px] font-bold text-zinc-300 uppercase tracking-wider">{dept || "General"}</span>
+                    <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">{dept || "General"}</span>
                   </div>
                   <div className="text-right">
-                    <div className="text-[11px] font-mono font-bold text-zinc-200 tabular-nums">${stats.cost.toFixed(2)}</div>
-                    <div className="text-[9px] font-mono text-zinc-700">{((stats.cost / Math.max(0.01, data.totalSpend)) * 100).toFixed(1)}% share</div>
+                    <div className="text-[11px] font-mono font-bold text-slate-800 tabular-nums">${stats.cost.toFixed(2)}</div>
+                    <div className="text-[9px] font-mono text-slate-300">{((stats.cost / Math.max(0.01, data.totalSpend)) * 100).toFixed(1)}% share</div>
                   </div>
                 </div>
               ))}
@@ -142,23 +142,23 @@ export default function CostAnalyticsView() {
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead>
-                  <tr className="border-b border-zinc-800">
-                    <th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Time</th>
-                    <th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">User</th>
-                    <th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Dept</th>
-                    <th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Model</th>
-                    <th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Tokens</th>
-                    <th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest text-right">Cost</th>
+                  <tr className="border-b border-slate-200">
+                    <th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Time</th>
+                    <th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">User</th>
+                    <th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Dept</th>
+                    <th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Model</th>
+                    <th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Tokens</th>
+                    <th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-right">Cost</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/50">
+                <tbody className="divide-y divide-slate-200">
                   {data.recentRecords.map((r) => (
-                    <tr key={r.id} className="hover:bg-zinc-900/30 transition-colors">
-                      <td className="py-3 pr-4 text-[10px] font-mono text-zinc-500 tabular-nums">{new Date(r.timestamp).toLocaleTimeString()}</td>
-                      <td className="py-3 pr-4 text-[11px] font-bold text-zinc-300 uppercase leading-none">{r.userId}</td>
-                      <td className="py-3 pr-4 text-[10px] text-zinc-600 uppercase tracking-tighter">{r.department}</td>
-                      <td className="py-3 pr-4 text-[11px] font-mono text-zinc-500">{r.model}</td>
-                      <td className="py-3 pr-4 text-[11px] font-mono text-zinc-400 tabular-nums">{r.totalTokens.toLocaleString()}</td>
+                    <tr key={r.id} className="hover:bg-slate-50/30 transition-colors">
+                      <td className="py-3 pr-4 text-[10px] font-mono text-slate-500 tabular-nums">{new Date(r.timestamp).toLocaleTimeString()}</td>
+                      <td className="py-3 pr-4 text-[11px] font-bold text-slate-700 uppercase leading-none">{r.userId}</td>
+                      <td className="py-3 pr-4 text-[10px] text-slate-400 uppercase tracking-tighter">{r.department}</td>
+                      <td className="py-3 pr-4 text-[11px] font-mono text-slate-500">{r.model}</td>
+                      <td className="py-3 pr-4 text-[11px] font-mono text-slate-500 tabular-nums">{r.totalTokens.toLocaleString()}</td>
                       <td className="py-3 text-[11px] font-mono font-bold text-emerald-400 text-right tabular-nums">${r.costUsd.toFixed(5)}</td>
                     </tr>
                   ))}

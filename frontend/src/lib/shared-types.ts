@@ -52,15 +52,22 @@ export interface PrivateLLMDTO {
 }
 
 export interface StatsDTO {
-  scanned: number; violations: number; spend: number;
-  avgLatency: number; bertLatency: number; sparkline: { v: number }[];
-  estimatedSavings: number; formattedSavings: string;
-  orgId?: string; orgName?: string;
+   scanned: number; violations: number; spend: number;
+   avgLatency: number; bertLatency: number; sparkline: { v: number }[];
+   estimatedSavings: number; formattedSavings: string;
+   orgId?: string; orgName?: string;
 }
 
 import { secureFetch } from "./api";
 
+export interface ChatMessage {
+     id: number;
+     role: "user" | "assistant";
+     content: string;
+     redacted?: boolean | { [type: string]: number };
+ }
+
 // Centralized API client wrapper
 export async function apiFetch<T>(url: string, options?: RequestInit): Promise<T> {
-  return secureFetch<T>(url, options);
+   return secureFetch<T>(url, options);
 }

@@ -68,51 +68,71 @@ class CostEngine:
             logger.error(f"CostEngine DB Write failed: {e}")
 
     async def get_total_spend(self, org_id: str) -> float:
-        db = await get_db()
-        records = await db.usagerecord.find_many(where={"orgId": org_id})
-        return round(sum(r.costUsd for r in records), 4)
+        try:
+            db = await get_db()
+            records = await db.usagerecord.find_many(where={"orgId": org_id})
+            return round(sum(r.costUsd for r in records), 4)
+        except Exception as e:
+            logger.error(f"DB error in get_total_spend: {e}")
+            return 0.0
 
     async def get_total_tokens(self, org_id: str) -> int:
-        db = await get_db()
-        records = await db.usagerecord.find_many(where={"orgId": org_id})
-        return sum(r.totalTokens for r in records)
+        try:
+            db = await get_db()
+            records = await db.usagerecord.find_many(where={"orgId": org_id})
+            return sum(r.totalTokens for r in records)
+        except Exception as e:
+            logger.error(f"DB error in get_total_tokens: {e}")
+            return 0
 
     async def get_spend_by_model(self, org_id: str) -> Dict[str, dict]:
-        db = await get_db()
-        records = await db.usagerecord.find_many(where={"orgId": org_id})
-        by_model = {}
-        for r in records:
-            if r.model not in by_model:
-                by_model[r.model] = {"tokens": 0, "cost": 0.0, "requests": 0}
-            by_model[r.model]["tokens"] += r.totalTokens
-            by_model[r.model]["cost"] = round(by_model[r.model]["cost"] + r.costUsd, 6)
-            by_model[r.model]["requests"] += 1
-        return by_model
+        try:
+            db = await get_db()
+            records = await db.usagerecord.find_many(where={"orgId": org_id})
+            by_model = {}
+            for r in records:
+                if r.model not in by_model:
+                    by_model[r.model] = {"tokens": 0, "cost": 0.0, "requests": 0}
+                by_model[r.model]["tokens"] += r.totalTokens
+                by_model[r.model]["cost"] = round(by_model[r.model]["cost"] + r.costUsd, 6)
+                by_model[r.model]["requests"] += 1
+            return by_model
+        except Exception as e:
+            logger.error(f"DB error in get_spend_by_model: {e}")
+            return {}
 
     async def get_spend_by_department(self, org_id: str) -> Dict[str, dict]:
-        db = await get_db()
-        records = await db.usagerecord.find_many(where={"orgId": org_id})
-        by_dept = {}
-        for r in records:
-            if r.department not in by_dept:
-                by_dept[r.department] = {"tokens": 0, "cost": 0.0, "requests": 0}
-            by_dept[r.department]["tokens"] += r.totalTokens
-            by_dept[r.department]["cost"] = round(by_dept[r.department]["cost"] + r.costUsd, 6)
-            by_dept[r.department]["requests"] += 1
-        return by_dept
+        try:
+            db = await get_db()
+            records = await db.usagerecord.find_many(where={"orgId": org_id})
+            by_dept = {}
+            for r in records:
+                if r.department not in by_dept:
+                    by_dept[r.department] = {"tokens": 0, "cost": 0.0, "requests": 0}
+                by_dept[r.department]["tokens"] += r.totalTokens
+                by_dept[r.department]["cost"] = round(by_dept[r.department]["cost"] + r.costUsd, 6)
+                by_dept[r.department]["requests"] += 1
+            return by_dept
+        except Exception as e:
+            logger.error(f"DB error in get_spend_by_department: {e}")
+            return {}
 
     async def get_spend_by_user(self, org_id: str) -> Dict[str, dict]:
-        db = await get_db()
-        records = await db.usagerecord.find_many(where={"orgId": org_id}, include={"user": True})
-        by_user = {}
-        for r in records:
-            u_email = r.user.email if r.user else r.userId
-            if u_email not in by_user:
-                by_user[u_email] = {"tokens": 0, "cost": 0.0, "requests": 0}
-            by_user[u_email]["tokens"] += r.totalTokens
-            by_user[u_email]["cost"] = round(by_user[u_email]["cost"] + r.costUsd, 6)
-            by_user[u_email]["requests"] += 1
-        return by_user
+        try:
+            db = await get_db()
+            records = await db.usagerecord.find_many(where={"orgId": org_id}, include={"user": True})
+            by_user = {}
+            for r in records:
+                u_email = r.user.email if r.user else r.userId
+                if u_email not in by_user:
+                    by_user[u_email] = {"tokens": 0, "cost": 0.0, "requests": 0}
+                by_user[u_email]["tokens"] += r.totalTokens
+                by_user[u_email]["cost"] = round(by_user[u_email]["cost"] + r.costUsd, 6)
+                by_user[u_email]["requests"] += 1
+            return by_user
+        except Exception as e:
+            logger.error(f"DB error in get_spend_by_user: {e}")
+            return {}
 
     async def get_recent_records(self, org_id: str, limit: int = 50) -> List[dict]:
         db = await get_db()

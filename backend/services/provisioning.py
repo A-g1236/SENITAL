@@ -55,35 +55,57 @@ async def provision_org(
     org_name = org_name.strip()
     admin_email_lower = admin_email.lower().strip()
 
-    db = await get_db()
+    try:
+        db = await get_db()
 
-    existing_org = await db.organization.find_first(where={"name": org_name})
-    if existing_org:
-        raise HTTPException(status_code=409, detail="Organization name already exists")
+        try:
+            existing_org = await db.organization.find_first(where={"name": org_name})
+        except Exception as e:
+            logger.error(f"DB error checking existing org: {e}")
+            raise HTTPException(status_code=500, detail="Database error while checking organization name")
+        if existing_org:
+            raise HTTPException(status_code=409, detail="Organization name already exists")
 
-    existing_user = await db.user.find_first(where={"email": admin_email_lower})
-    if existing_user:
-        raise HTTPException(status_code=409, detail="Admin email already registered")
+        try:
+            existing_user = await db.user.find_first(where={"email": admin_email_lower})
+        except Exception as e:
+            logger.error(f"DB error checking existing user: {e}")
+            raise HTTPException(status_code=500, detail="Database error while checking user email")
+        if existing_user:
+            raise HTTPException(status_code=409, detail="Admin email already registered")
 
-    new_org = await db.organization.create(data={
-        "name": org_name,
-        "api_key_vault": json.dumps({}),
-        "subscription_tier": tier,
-    })
+        try:
+            new_org = await db.organization.create(data={
+                "name": org_name,
+                "api_key_vault": json.dumps({}),
+                "subscription_tier": tier,
+            })
+        except Exception as e:
+            logger.error(f"DB error creating organization: {e}")
+            raise HTTPException(status_code=500, detail="Failed to create organization")
 
-    await db.user.create(data={
-        "email": admin_email_lower,
-        "password_hash": _hash_password(admin_password),
-        "displayName": display_name or f"{org_name} Admin",
-        "role": "org_owner",
-        "orgId": new_org.id,
-        "status": "active",
-        "permissions": json.dumps({
-            "canAccessChat": True,
-            "canManageUsers": True,
-            "canViewAuditLogs": True,
-        }),
-    })
+        try:
+            await db.user.create(data={
+                "email": admin_email_lower,
+                "password_hash": _hash_password(admin_password),
+                "displayName": display_name or f"{org_name} Admin",
+                "role": "org_owner",
+                "orgId": new_org.id,
+                "status": "active",
+                "permissions": json.dumps({
+                    "canAccessChat": True,
+                    "canManageUsers": True,
+                    "canViewAuditLogs": True,
+                }),
+            })
+        except Exception as e:
+            logger.error(f"DB error creating admin user: {e}")
+            raise HTTPException(status_code=500, detail="Failed to create admin user")
 
-    logger.info(f"ORG_PROVISIONED: id={new_org.id} name={org_name} admin={admin_email_lower}")
-    return new_org
+        logger.info(f"ORG_PROVISIONED: id={new_org.id} name={org_name} admin={admin_email_lower}")
+        return new_org
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Unexpected error during org provisioning: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Internal server error")

@@ -130,53 +130,82 @@ export function AdminDashboard() {
     { view: "compliance", icon: <Scale className="w-4 h-4" />, label: "Compliance & ROI" },
   ];
 
+  const initials = (authSession?.email?.[0] ?? "?").toUpperCase();
+  const userLabel = authSession?.email?.split("@")[0] ?? "User";
+  const orgLabel = authSession?.orgName ?? "Organization";
+
   return (
-    <div className="flex h-screen w-full bg-zinc-950 text-zinc-100 overflow-hidden">
-      <Toaster theme="dark" position="top-right" toastOptions={{ style: { background: "#18181b", border: "1px solid #27272a", color: "#fafafa", fontSize: "12px" } }} />
-      {/* Sidebar */}
-      <aside className="w-[240px] min-w-[240px] bg-zinc-950 border-r border-zinc-800/70 flex flex-col">
-        <div className="h-14 flex items-center gap-3 px-5 border-b border-zinc-800/70">
-          <div className="w-7 h-7 rounded-md bg-emerald-500 flex items-center justify-center shadow-[0_0_12px_rgba(16,185,129,0.4)]"><Shield className="w-4 h-4 text-zinc-950" /></div>
-          <span className="text-sm font-bold tracking-tight">SHIELD<span className="text-emerald-500">.ai</span></span>
-        </div>
-        <div className="flex-1 p-3 space-y-1">
-          <div className="px-3 py-2 text-[10px] font-bold text-zinc-600 uppercase tracking-[0.2em]">Administration</div>
-          {NAV.map(item => (
-            <button key={item.view} onClick={() => setActiveView(item.view)} className={cn("w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-[12px] font-semibold transition-all", activeView === item.view ? "bg-zinc-800/80 text-zinc-100" : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-900/50")}>
-              {item.icon}{item.label}
-              {item.badge !== undefined && item.badge > 0 && <span className={cn("ml-auto text-[10px] font-bold tabular-nums px-2 py-0.5 rounded-full", activeView === item.view ? "bg-emerald-500/20 text-emerald-400" : "bg-zinc-800 text-zinc-500")}>{item.badge}</span>}
-            </button>
-          ))}
-        </div>
-        <div className="p-3 border-t border-zinc-800/70 space-y-2">
-          {/* Org badge */}
-          <div className="flex items-center gap-2 px-3 py-2 bg-emerald-500/5 border border-emerald-500/10 rounded-lg">
-            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span className="text-[10px] font-bold text-emerald-400/70 uppercase tracking-widest truncate">{authSession?.orgName || "Organization"}</span>
+    <div className="flex h-screen w-full bg-slate-50 text-slate-900 overflow-hidden font-sans">
+      <Toaster theme="light" position="top-right" toastOptions={{ style: { background: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a", fontSize: "12px" } }} />
+
+      {/* ── LEFT SIDEBAR — REAL NAVIGATION ── */}
+      <aside className="w-60 shrink-0 border-r border-slate-200 bg-white flex flex-col">
+        <div className="h-14 px-5 flex items-center gap-2.5 border-b border-slate-200">
+          <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center">
+            <Shield className="w-4 h-4" />
           </div>
-          <Link href="/chat" className="flex items-center gap-3 px-3 py-2 rounded-lg text-[12px] font-semibold text-zinc-500 hover:text-zinc-300 hover:bg-zinc-900/50 transition-all"><ArrowLeft className="w-4 h-4" />Back to Chat</Link>
-          <div className="flex items-center gap-3 px-3 py-2">
-            <div className="w-7 h-7 rounded-full bg-zinc-800 flex items-center justify-center text-[10px] font-bold text-zinc-400">
-              {authSession?.email?.substring(0,2).toUpperCase() || "AD"}
+          <div className="leading-tight">
+            <div className="text-sm font-semibold text-slate-900">Shield Admin</div>
+            <div className="text-[10px] text-slate-500 truncate max-w-[140px]">{orgLabel}</div>
+          </div>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">
+          {NAV.map(({ view, icon, label, badge }) => {
+            const isActive = activeView === view;
+            return (
+              <button
+                key={view}
+                onClick={() => setActiveView(view)}
+                className={cn(
+                  "w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium transition-colors text-left",
+                  isActive
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                )}
+              >
+                <span className={cn(isActive ? "text-white" : "text-slate-400")}>{icon}</span>
+                <span className="flex-1">{label}</span>
+                {typeof badge === "number" && badge > 0 && (
+                  <span className={cn(
+                    "text-[10px] font-semibold px-1.5 py-0.5 rounded tabular-nums",
+                    isActive ? "bg-white/15 text-white" : "bg-slate-100 text-slate-600"
+                  )}>
+                    {badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="border-t border-slate-200 p-3">
+          <div className="flex items-center gap-2.5 px-2 py-2 rounded-lg">
+            <div className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-xs font-semibold shrink-0">
+              {initials}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-semibold text-zinc-300 truncate">{authSession?.email?.split("@")[0] || "admin"}</div>
-              <div className="text-[10px] text-zinc-600 truncate capitalize">{authSession?.role?.replace("_", " ") || "Org Owner"}</div>
+              <div className="text-xs font-semibold text-slate-900 truncate">{userLabel}</div>
+              <div className="text-[10px] text-slate-500 truncate capitalize">{authSession?.role?.replace("_", " ") ?? "user"}</div>
             </div>
-            <button onClick={logout} className="text-zinc-600 hover:text-rose-400 transition-colors" title="Sign Out">
+            <button
+              onClick={logout}
+              title="Sign out"
+              className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            >
               <ArrowLeft className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       </aside>
-      {/* Main */}
+
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="h-14 border-b border-zinc-800/70 bg-zinc-950/80 backdrop-blur-sm flex items-center justify-between px-6 flex-shrink-0">
+        <header className="h-14 border-b border-slate-200 bg-white/80 backdrop-blur-md flex items-center justify-between px-6 flex-shrink-0 z-10">
           <div className="flex items-center gap-4">
-            <h1 className="text-sm font-bold tracking-tight">{activeView === "overview" ? "Security Overview" : activeView === "vault" ? "API Key Vault" : activeView === "feed" ? "Live Security Feed" : activeView === "models" ? "Model Registry" : activeView === "private-llm" ? "Private LLMs" : activeView === "users" ? "User Management" : activeView === "cost-analytics" ? "Cost Analytics" : "Compliance & ROI"}</h1>
-            <div className="h-4 w-px bg-zinc-800" /><div className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /><span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Operational</span></div>
+            <h1 className="text-sm font-bold tracking-tight text-slate-800">{activeView === "overview" ? "Security Overview" : activeView === "vault" ? "API Key Vault" : activeView === "feed" ? "Live Security Feed" : activeView === "models" ? "Model Registry" : activeView === "private-llm" ? "Private LLMs" : activeView === "users" ? "User Management" : activeView === "cost-analytics" ? "Cost Analytics" : "Compliance & ROI"}</h1>
+            <div className="h-4 w-px bg-slate-200" /><div className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /><span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Operational</span></div>
           </div>
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-zinc-900 border border-zinc-800 text-[10px] font-bold text-zinc-500 uppercase tracking-wider"><Lock className="w-3 h-3" />PQC-KEM</div>
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider shadow-sm"><Lock className="w-3 h-3" />PQC-KEM</div>
         </header>
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           <AnimatePresence mode="wait">
@@ -216,12 +245,12 @@ function OverviewView({ stats, events, models, loadingStats, loadingEvents, load
       <div className="grid grid-cols-12 gap-4">
         <div className="col-span-8">
           <Panel title="Recent Events" badge="LIVE" icon={<Activity className="w-3.5 h-3.5"/>}>
-            {loadingEvents ? <div className="space-y-3">{Array.from({length:5}).map((_,i)=><Skeleton key={i} className="h-12 w-full"/>)}</div> : events.length === 0 ? <EmptyState icon={<ShieldCheck className="w-6 h-6"/>} title="No Security Threats Detected" description="Your gateway is filtering traffic normally. Events will appear here when the redaction engine intercepts PII."/> : <div className="divide-y divide-zinc-800/50">{events.map(e => <div key={e.id} className="flex items-center gap-4 py-3 px-1"><div className="text-[10px] font-mono text-zinc-600 w-16 tabular-nums"><TimeDisplay date={e.timestamp}/></div><RiskBadge level={e.riskLevel}/><div className="flex-1 min-w-0"><div className="text-[11px] font-semibold text-zinc-300 truncate">{e.action}</div><div className="text-[10px] font-mono text-zinc-600 truncate">{e.prompt || e.originalEntity}</div></div><div className="text-[10px] font-mono text-zinc-600">{e.userId}</div></div>)}</div>}
+            {loadingEvents ? <div className="space-y-3">{Array.from({length:5}).map((_,i)=><Skeleton key={i} className="h-12 w-full"/>)}</div> : events.length === 0 ? <EmptyState icon={<ShieldCheck className="w-6 h-6"/>} title="No Security Threats Detected" description="Your gateway is filtering traffic normally. Events will appear here when the redaction engine intercepts PII."/> : <div className="divide-y divide-slate-200">{events.map(e => <div key={e.id} className="flex items-center gap-4 py-3 px-1"><div className="text-[10px] font-mono text-slate-400 w-16 tabular-nums"><TimeDisplay date={e.timestamp}/></div><RiskBadge level={e.riskLevel}/><div className="flex-1 min-w-0"><div className="text-[11px] font-semibold text-slate-700 truncate">{e.action}</div><div className="text-[10px] font-mono text-slate-400 truncate">{e.prompt || e.originalEntity}</div></div><div className="text-[10px] font-mono text-slate-400">{e.userId}</div></div>)}</div>}
           </Panel>
         </div>
         <div className="col-span-4">
           <Panel title="Model Registry" badge={`${models.length}`} icon={<Server className="w-3.5 h-3.5"/>}>
-            {loadingModels ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><Skeleton key={i} className="h-8 w-full"/>)}</div> : models.length === 0 ? <EmptyState icon={<Cpu className="w-6 h-6"/>} title="No Models" description="Add cloud or local models to start routing AI traffic."/> : <div className="space-y-3">{models.map(m => <div key={m.id} className="flex items-center justify-between"><div className="flex items-center gap-3"><div className={cn("w-2 h-2 rounded-full",m.status==="active"?"bg-emerald-500":"bg-zinc-700")}/><div><div className="text-[11px] font-bold text-zinc-200">{m.name}</div><div className="text-[10px] font-mono text-zinc-600">{m.provider}</div></div></div><div className="text-[10px] font-mono text-zinc-500 tabular-nums">{m.type}</div></div>)}</div>}
+            {loadingModels ? <div className="space-y-3">{Array.from({length:3}).map((_,i)=><Skeleton key={i} className="h-8 w-full"/>)}</div> : models.length === 0 ? <EmptyState icon={<Cpu className="w-6 h-6"/>} title="No Models" description="Add cloud or local models to start routing AI traffic."/> : <div className="space-y-3">{models.map(m => <div key={m.id} className="flex items-center justify-between"><div className="flex items-center gap-3"><div className={cn("w-2 h-2 rounded-full",m.status==="active"?"bg-emerald-500":"bg-slate-300")}/><div><div className="text-[11px] font-bold text-slate-800">{m.name}</div><div className="text-[10px] font-mono text-slate-400">{m.provider}</div></div></div><div className="text-[10px] font-mono text-slate-500 tabular-nums">{m.type}</div></div>)}</div>}
           </Panel>
         </div>
       </div>
@@ -236,17 +265,17 @@ function VaultView({ apiKeys, loading, onRevoke, onDelete, onAddNew }: { apiKeys
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
       <div className="flex items-center justify-between">
-        <div className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest flex items-center gap-2"><Lock className="w-3.5 h-3.5"/>{loading?"Loading...":`${apiKeys.length} Keys · ${apiKeys.filter(k=>k.status==="active").length} Active`}</div>
+        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2"><Lock className="w-3.5 h-3.5"/>{loading?"Loading...":`${apiKeys.length} Keys · ${apiKeys.filter(k=>k.status==="active").length} Active`}</div>
         <button onClick={onAddNew} className="flex items-center gap-2 px-4 py-2 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-lg text-[11px] font-bold uppercase tracking-wider hover:bg-emerald-500/20 transition-all"><Plus className="w-3.5 h-3.5"/>Add Key</button>
       </div>
       <Panel title="Secure Vault" badge="ENCRYPTED" icon={<Key className="w-3.5 h-3.5"/>}>
         {loading ? <table className="w-full"><tbody>{Array.from({length:3}).map((_,i)=><TableRowSkeleton key={i}/>)}</tbody></table> : apiKeys.length === 0 ? <EmptyState icon={<KeyRound className="w-6 h-6"/>} title="No API Keys" description="Add your first API key to start routing requests through the secure gateway."/> : (
-          <table className="w-full text-left"><thead><tr className="border-b border-zinc-800"><th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Provider</th><th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Label</th><th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Key</th><th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Status</th><th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest text-right">Actions</th></tr></thead>
-          <tbody className="divide-y divide-zinc-800/50">{apiKeys.map(k => (
-            <tr key={k.id} className="group hover:bg-zinc-900/30">
-              <td className="py-3 pr-4"><span className="text-[10px] font-bold px-2 py-1 rounded bg-zinc-800 text-zinc-400 uppercase">{k.provider}</span></td>
-              <td className="py-3 pr-4 text-[12px] font-semibold text-zinc-300">{k.label}</td>
-              <td className="py-3 pr-4"><div className="flex items-center gap-2"><code className="text-[11px] font-mono text-zinc-500 bg-zinc-900 px-2 py-1 rounded border border-zinc-800 tabular-nums">{k.maskedKey}</code><button onClick={()=>copyKey(k.id,k.maskedKey)} className="text-zinc-600 hover:text-zinc-300">{copied===k.id?<Check className="w-3.5 h-3.5 text-emerald-400"/>:<Copy className="w-3.5 h-3.5"/>}</button></div></td>
+          <table className="w-full text-left"><thead><tr className="border-b border-slate-200"><th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Provider</th><th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Label</th><th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Key</th><th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Status</th><th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-right">Actions</th></tr></thead>
+          <tbody className="divide-y divide-slate-200">{apiKeys.map(k => (
+            <tr key={k.id} className="group hover:bg-slate-50">
+              <td className="py-3 pr-4"><span className="text-[10px] font-bold px-2 py-1 rounded bg-slate-100 text-slate-500 uppercase">{k.provider}</span></td>
+              <td className="py-3 pr-4 text-[12px] font-semibold text-slate-700">{k.label}</td>
+              <td className="py-3 pr-4"><div className="flex items-center gap-2"><code className="text-[11px] font-mono text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-200 tabular-nums">{k.maskedKey}</code><button onClick={()=>copyKey(k.id,k.maskedKey)} className="text-slate-400 hover:text-slate-700">{copied===k.id?<Check className="w-3.5 h-3.5 text-emerald-400"/>:<Copy className="w-3.5 h-3.5"/>}</button></div></td>
               <td className="py-3 pr-4"><span className={cn("flex items-center gap-1.5 text-[10px] font-bold uppercase",k.status==="active"?"text-emerald-400":"text-rose-400")}><div className={cn("w-1.5 h-1.5 rounded-full",k.status==="active"?"bg-emerald-500":"bg-rose-500")}/>{k.status}</span></td>
               <td className="py-3 text-right"><div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">{k.status==="active"&&<button onClick={()=>onRevoke(k.id)} className="px-2 py-1 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded text-[10px] font-bold hover:bg-amber-500/20"><ShieldOff className="w-3 h-3 inline mr-1"/>Revoke</button>}<button onClick={()=>onDelete(k.id)} className="px-2 py-1 bg-rose-500/10 text-rose-400 border border-rose-500/20 rounded text-[10px] font-bold hover:bg-rose-500/20"><Trash2 className="w-3 h-3 inline mr-1"/>Delete</button></div></td>
             </tr>))}</tbody></table>)}
@@ -260,14 +289,14 @@ function FeedView({ events, loading, searchQuery, onSearchChange, riskFilter, on
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
       <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-md"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-600"/><input type="text" value={searchQuery} onChange={e=>onSearchChange(e.target.value)} placeholder="Search..." className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-9 py-2 text-[12px] text-zinc-200 placeholder-zinc-600 outline-none focus:border-zinc-700"/></div>
-        <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-1">{["all","critical","high","medium","low"].map(l=><button key={l} onClick={()=>onRiskFilterChange(l)} className={cn("px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all",riskFilter===l?"bg-zinc-800 text-zinc-200":"text-zinc-600 hover:text-zinc-400")}>{l}</button>)}</div>
-        <div className="flex items-center gap-2 text-[10px] font-bold text-zinc-600"><RefreshCw className="w-3 h-3 animate-spin"/>Live</div>
+        <div className="relative flex-1 max-w-md"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400"/><input type="text" value={searchQuery} onChange={e=>onSearchChange(e.target.value)} placeholder="Search..." className="w-full bg-slate-50 border border-slate-200 rounded-lg px-9 py-2 text-[12px] text-slate-800 placeholder-slate-400 outline-none focus:border-slate-300"/></div>
+        <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg p-1">{["all","critical","high","medium","low"].map(l=><button key={l} onClick={()=>onRiskFilterChange(l)} className={cn("px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-all",riskFilter===l?"bg-slate-100 text-slate-800":"text-slate-400 hover:text-slate-500")}>{l}</button>)}</div>
+        <div className="flex items-center gap-2 text-[10px] font-bold text-slate-400"><RefreshCw className="w-3 h-3 animate-spin"/>Live</div>
       </div>
       <Panel title="Activity Stream" badge={`${events.length}`} icon={<Terminal className="w-3.5 h-3.5"/>}>
         {loading ? <table className="w-full"><tbody>{Array.from({length:6}).map((_,i)=><TableRowSkeleton key={i}/>)}</tbody></table> : events.length === 0 ? <EmptyState icon={<ShieldCheck className="w-6 h-6"/>} title="No Security Threats Detected" description="Your gateway is filtering traffic normally. All scanned prompts passed without violations."/> : (
-          <table className="w-full text-left"><thead><tr className="border-b border-zinc-800"><th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Time</th><th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">User</th><th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Risk</th><th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Action</th><th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Details</th><th className="pb-3 text-[10px] font-bold text-zinc-600 uppercase tracking-widest">Model</th></tr></thead>
-          <tbody className="divide-y divide-zinc-800/50">{events.slice(0,25).map(e=><tr key={e.id} className="hover:bg-zinc-900/30"><td className="py-3 pr-4 text-[11px] font-mono text-zinc-500 tabular-nums"><FullTimeDisplay date={e.timestamp}/></td><td className="py-3 pr-4 text-[11px] font-mono font-bold text-zinc-400">{e.userId}</td><td className="py-3 pr-4"><RiskBadge level={e.riskLevel}/></td><td className="py-3 pr-4 text-[11px] font-semibold text-zinc-300">{e.action}</td><td className="py-3 pr-4 text-[11px] font-mono text-zinc-500 max-w-[180px] truncate">{e.prompt || e.originalEntity}</td><td className="py-3 text-[11px] font-mono text-zinc-600">{e.model}</td></tr>)}</tbody></table>)}
+          <table className="w-full text-left"><thead><tr className="border-b border-slate-200"><th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Time</th><th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">User</th><th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Risk</th><th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Action</th><th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Details</th><th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Model</th></tr></thead>
+          <tbody className="divide-y divide-slate-200">{events.slice(0,25).map(e=><tr key={e.id} className="hover:bg-slate-50"><td className="py-3 pr-4 text-[11px] font-mono text-slate-500 tabular-nums"><FullTimeDisplay date={e.timestamp}/></td><td className="py-3 pr-4 text-[11px] font-mono font-bold text-slate-500">{e.userId}</td><td className="py-3 pr-4"><RiskBadge level={e.riskLevel}/></td><td className="py-3 pr-4 text-[11px] font-semibold text-slate-700">{e.action}</td><td className="py-3 pr-4 text-[11px] font-mono text-slate-500 max-w-[180px] truncate">{e.prompt || e.originalEntity}</td><td className="py-3 text-[11px] font-mono text-slate-400">{e.model}</td></tr>)}</tbody></table>)}
       </Panel>
     </motion.div>
   );
@@ -278,21 +307,21 @@ function ModelsView({ models, loading, onToggle, onDelete, onAddNew }: { models:
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
       <div className="flex items-center justify-between">
-        <div className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">{models.length} Models Registered</div>
+        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{models.length} Models Registered</div>
         <button onClick={onAddNew} className="flex items-center gap-2 px-4 py-2 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-lg text-[11px] font-bold uppercase tracking-wider hover:bg-emerald-500/20"><Plus className="w-3.5 h-3.5"/>Add Model</button>
       </div>
       <div className="flex items-center gap-3 px-4 py-3 bg-amber-500/5 border border-amber-500/20 rounded-lg"><AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0"/><span className="text-[11px] font-semibold text-amber-400/80">Kill switches are instant. Killing a model blocks all new requests immediately.</span></div>
-      {loading ? <div className="grid grid-cols-2 gap-4">{Array.from({length:4}).map((_,i)=><div key={i} className="bg-zinc-950 border border-zinc-800 rounded-xl p-5"><Skeleton className="h-20 w-full"/></div>)}</div> : models.length === 0 ? <Panel title="Model Registry" badge="EMPTY" icon={<Cpu className="w-3.5 h-3.5"/>}><EmptyState icon={<Server className="w-6 h-6"/>} title="No Models Configured" description="Add cloud models (OpenAI, Anthropic, Google) or local models to start routing AI traffic through the gateway."/></Panel> : (
+      {loading ? <div className="grid grid-cols-2 gap-4">{Array.from({length:4}).map((_,i)=><div key={i} className="bg-white border border-slate-200 rounded-xl p-5"><Skeleton className="h-20 w-full"/></div>)}</div> : models.length === 0 ? <Panel title="Model Registry" badge="EMPTY" icon={<Cpu className="w-3.5 h-3.5"/>}><EmptyState icon={<Server className="w-6 h-6"/>} title="No Models Configured" description="Add cloud models (OpenAI, Anthropic, Google) or local models to start routing AI traffic through the gateway."/></Panel> : (
         <div className="grid grid-cols-2 gap-4">{models.map(m => (
-          <div key={m.id} className="bg-zinc-950 border border-zinc-800 rounded-xl p-5 group">
+          <div key={m.id} className="bg-white border border-slate-200 rounded-xl p-5 group">
             <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-3"><div className="w-3 h-3 rounded-full" style={{backgroundColor:m.color,boxShadow:m.status==="active"?`0 0 10px ${m.color}60`:"none"}}/><div><div className="text-[13px] font-bold text-zinc-200">{m.name}</div><div className="text-[10px] font-mono text-zinc-600">{m.provider} · {m.type}</div></div></div>
+              <div className="flex items-center gap-3"><div className="w-3 h-3 rounded-full" style={{backgroundColor:m.color,boxShadow:m.status==="active"?`0 0 10px ${m.color}60`:"none"}}/><div><div className="text-[13px] font-bold text-slate-800">{m.name}</div><div className="text-[10px] font-mono text-slate-400">{m.provider} · {m.type}</div></div></div>
               <div className="flex items-center gap-2">
-                <button onClick={()=>onToggle(m.id)} className={cn("w-12 h-6 rounded-full p-0.5 flex items-center transition-all",m.status==="active"?"bg-emerald-500/20 border border-emerald-500/30":"bg-rose-500/20 border border-rose-500/30")}><div className={cn("w-5 h-5 rounded-full transition-all flex items-center justify-center",m.status==="active"?"bg-emerald-500 translate-x-6":"bg-rose-500 translate-x-0")}>{m.status==="active"?<Power className="w-3 h-3 text-zinc-950"/>:<PowerOff className="w-3 h-3 text-zinc-950"/>}</div></button>
-                <button onClick={()=>onDelete(m.id)} className="text-zinc-700 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition-all"><Trash2 className="w-4 h-4"/></button>
+                <button onClick={()=>onToggle(m.id)} className={cn("w-12 h-6 rounded-full p-0.5 flex items-center transition-all",m.status==="active"?"bg-emerald-500/20 border border-emerald-500/30":"bg-rose-500/20 border border-rose-500/30")}><div className={cn("w-5 h-5 rounded-full transition-all flex items-center justify-center",m.status==="active"?"bg-emerald-500 translate-x-6":"bg-rose-500 translate-x-0")}>{m.status==="active"?<Power className="w-3 h-3 text-white"/>:<PowerOff className="w-3 h-3 text-white"/>}</div></button>
+                <button onClick={()=>onDelete(m.id)} className="text-slate-300 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition-all"><Trash2 className="w-4 h-4"/></button>
               </div>
             </div>
-            {m.endpoint && <div className="text-[10px] font-mono text-zinc-600 mb-3 truncate">{m.endpoint}</div>}
+            {m.endpoint && <div className="text-[10px] font-mono text-slate-400 mb-3 truncate">{m.endpoint}</div>}
             <div className={cn("flex items-center gap-2 px-3 py-2 rounded-md text-[10px] font-bold uppercase tracking-widest",m.status==="active"?"bg-emerald-500/5 text-emerald-400 border border-emerald-500/10":"bg-rose-500/5 text-rose-400 border border-rose-500/10")}>{m.status==="active"?<ShieldCheck className="w-3 h-3"/>:<ShieldOff className="w-3 h-3"/>}{m.status==="active"?"Active":"Killed"}</div>
           </div>))}</div>)}
     </motion.div>
@@ -305,13 +334,13 @@ function AddKeyModal({ onClose, onAdd }: { onClose: ()=>void; onAdd: (p:string,k
   const submit = async (e: React.FormEvent) => { e.preventDefault(); if(!provider||!apiKey||!label){toast.error("Fill all fields");return;} setSub(true); await onAdd(provider,apiKey,label); setSub(false); };
   return (
     <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <motion.div initial={{scale:0.95}} animate={{scale:1}} exit={{scale:0.95}} onClick={e=>e.stopPropagation()} className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-xl shadow-2xl">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800"><div className="text-sm font-bold text-zinc-200">Add API Key</div><button onClick={onClose}><X className="w-5 h-5 text-zinc-600"/></button></div>
+      <motion.div initial={{scale:0.95}} animate={{scale:1}} exit={{scale:0.95}} onClick={e=>e.stopPropagation()} className="w-full max-w-md bg-slate-50 border border-slate-200 rounded-xl shadow-2xl">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200"><div className="text-sm font-bold text-slate-800">Add API Key</div><button onClick={onClose}><X className="w-5 h-5 text-slate-400"/></button></div>
         <form onSubmit={submit} className="p-6 space-y-4">
-          <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Provider Name</label><input value={provider} onChange={e=>setProvider(e.target.value)} placeholder="e.g. OpenAI, Anthropic, Mistral..." className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 placeholder-zinc-700 outline-none focus:border-zinc-700"/></div>
-          <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Label</label><input value={label} onChange={e=>setLabel(e.target.value)} placeholder="e.g. Production GPT-4o" className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 placeholder-zinc-700 outline-none focus:border-zinc-700"/></div>
-          <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">API Key</label><input type="password" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder="sk-..." className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 placeholder-zinc-700 outline-none focus:border-zinc-700 font-mono"/><p className="text-[10px] text-zinc-700 mt-1">Masked after save. Cannot be retrieved.</p></div>
-          <div className="flex gap-3 pt-2"><button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 border border-zinc-800 rounded-lg text-[11px] font-bold text-zinc-500 hover:border-zinc-700">Cancel</button><button type="submit" disabled={sub} className="flex-1 px-4 py-2.5 bg-emerald-500 text-zinc-950 rounded-lg text-[11px] font-bold hover:bg-emerald-400 disabled:opacity-50">{sub?"Saving...":"Register Key"}</button></div>
+          <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Provider Name</label><input value={provider} onChange={e=>setProvider(e.target.value)} placeholder="e.g. OpenAI, Anthropic, Mistral..." className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 placeholder-slate-400 outline-none focus:border-slate-300"/></div>
+          <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Label</label><input value={label} onChange={e=>setLabel(e.target.value)} placeholder="e.g. Production GPT-4o" className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 placeholder-slate-400 outline-none focus:border-slate-300"/></div>
+          <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">API Key</label><input type="password" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder="sk-..." className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 placeholder-slate-400 outline-none focus:border-slate-300 font-mono"/><p className="text-[10px] text-slate-300 mt-1">Masked after save. Cannot be retrieved.</p></div>
+          <div className="flex gap-3 pt-2"><button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 border border-slate-200 rounded-lg text-[11px] font-bold text-slate-500 hover:border-slate-300">Cancel</button><button type="submit" disabled={sub} className="flex-1 px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-[11px] font-bold hover:bg-emerald-500 disabled:opacity-50">{sub?"Saving...":"Register Key"}</button></div>
         </form>
       </motion.div>
     </motion.div>
@@ -325,20 +354,20 @@ function AddModelModal({ onClose, onAdd }: { onClose: ()=>void; onAdd: (d:any)=>
   const submit = async (e: React.FormEvent) => { e.preventDefault(); if(!name||!provider){toast.error("Fill name & provider");return;} setSub(true); await onAdd({name,provider,type,endpoint,costPer1k:parseFloat(cost),color}); setSub(false); };
   return (
     <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <motion.div initial={{scale:0.95}} animate={{scale:1}} exit={{scale:0.95}} onClick={e=>e.stopPropagation()} className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-xl shadow-2xl">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800"><div className="text-sm font-bold text-zinc-200">Add Model to Gateway</div><button onClick={onClose}><X className="w-5 h-5 text-zinc-600"/></button></div>
+      <motion.div initial={{scale:0.95}} animate={{scale:1}} exit={{scale:0.95}} onClick={e=>e.stopPropagation()} className="w-full max-w-md bg-slate-50 border border-slate-200 rounded-xl shadow-2xl">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200"><div className="text-sm font-bold text-slate-800">Add Model to Gateway</div><button onClick={onClose}><X className="w-5 h-5 text-slate-400"/></button></div>
         <form onSubmit={submit} className="p-6 space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Model Name</label><input value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. GPT-4o" className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 placeholder-zinc-700 outline-none focus:border-zinc-700"/></div>
-            <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Provider</label><input value={provider} onChange={e=>setProvider(e.target.value)} placeholder="e.g. OpenAI" className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 placeholder-zinc-700 outline-none focus:border-zinc-700"/></div>
+            <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Model Name</label><input value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. GPT-4o" className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 placeholder-slate-400 outline-none focus:border-slate-300"/></div>
+            <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Provider</label><input value={provider} onChange={e=>setProvider(e.target.value)} placeholder="e.g. OpenAI" className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 placeholder-slate-400 outline-none focus:border-slate-300"/></div>
           </div>
-          <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Type</label><div className="flex gap-2">{(["cloud","local"] as const).map(t=><button key={t} type="button" onClick={()=>setType(t)} className={cn("flex-1 px-3 py-2 rounded-lg text-[11px] font-bold border",type===t?"bg-zinc-800 border-zinc-700 text-zinc-200":"border-zinc-800 text-zinc-600")}>{t==="cloud"?"☁️ Cloud":"🖥️ Local"}</button>)}</div></div>
-          <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">API Endpoint (optional)</label><input value={endpoint} onChange={e=>setEndpoint(e.target.value)} placeholder="https://api.openai.com/v1" className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 placeholder-zinc-700 outline-none focus:border-zinc-700 font-mono"/></div>
+          <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Type</label><div className="flex gap-2">{(["cloud","local"] as const).map(t=><button key={t} type="button" onClick={()=>setType(t)} className={cn("flex-1 px-3 py-2 rounded-lg text-[11px] font-bold border",type===t?"bg-slate-100 border-slate-300 text-slate-800":"border-slate-200 text-slate-400")}>{t==="cloud"?"☁️ Cloud":"🖥️ Local"}</button>)}</div></div>
+          <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">API Endpoint (optional)</label><input value={endpoint} onChange={e=>setEndpoint(e.target.value)} placeholder="https://api.openai.com/v1" className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 placeholder-slate-400 outline-none focus:border-slate-300 font-mono"/></div>
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Cost/1K tokens</label><input type="number" step="0.0001" value={cost} onChange={e=>setCost(e.target.value)} className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-[12px] text-zinc-200 outline-none focus:border-zinc-700 font-mono tabular-nums"/></div>
-            <div><label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-2">Color</label><div className="flex gap-1.5 flex-wrap">{COLORS.map(c=><button key={c} type="button" onClick={()=>setColor(c)} className={cn("w-6 h-6 rounded-full border-2 transition-all",color===c?"border-white scale-110":"border-transparent")} style={{backgroundColor:c}}/>)}</div></div>
+            <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Cost/1K tokens</label><input type="number" step="0.0001" value={cost} onChange={e=>setCost(e.target.value)} className="w-full bg-white border border-slate-200 rounded-lg px-4 py-2.5 text-[12px] text-slate-800 outline-none focus:border-slate-300 font-mono tabular-nums"/></div>
+            <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Color</label><div className="flex gap-1.5 flex-wrap">{COLORS.map(c=><button key={c} type="button" onClick={()=>setColor(c)} className={cn("w-6 h-6 rounded-full border-2 transition-all",color===c?"border-white scale-110":"border-transparent")} style={{backgroundColor:c}}/>)}</div></div>
           </div>
-          <div className="flex gap-3 pt-2"><button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 border border-zinc-800 rounded-lg text-[11px] font-bold text-zinc-500 hover:border-zinc-700">Cancel</button><button type="submit" disabled={sub} className="flex-1 px-4 py-2.5 bg-emerald-500 text-zinc-950 rounded-lg text-[11px] font-bold hover:bg-emerald-400 disabled:opacity-50">{sub?"Adding...":"Add Model"}</button></div>
+          <div className="flex gap-3 pt-2"><button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 border border-slate-200 rounded-lg text-[11px] font-bold text-slate-500 hover:border-slate-300">Cancel</button><button type="submit" disabled={sub} className="flex-1 px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-[11px] font-bold hover:bg-emerald-500 disabled:opacity-50">{sub?"Adding...":"Add Model"}</button></div>
         </form>
       </motion.div>
     </motion.div>
