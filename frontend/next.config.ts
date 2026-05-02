@@ -40,7 +40,12 @@ const nextConfig: NextConfig = {
       {
         source: "/v1/:path*",
         destination: "http://127.0.0.1:8000/v1/:path*",
-      }
+      },
+      // ── Sentinel module — endpoint-side DLP (separate Flask backend) ──
+      {
+        source: "/api/sentinel/:path*",
+        destination: "http://127.0.0.1:8001/api/sentinel/:path*",
+      },
     ];
   },
 };

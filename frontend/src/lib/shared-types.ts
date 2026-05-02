@@ -1,6 +1,19 @@
 // Shared types for the admin dashboard
 export type Provider = string;
-export type ViewName = "overview" | "vault" | "feed" | "models" | "private-llm" | "users" | "cost-analytics" | "compliance";
+export type ViewName =
+  | "overview"
+  | "vault"
+  | "feed"
+  | "models"
+  | "private-llm"
+  | "users"
+  | "cost-analytics"
+  | "compliance"
+  // Sentinel module — endpoint-side DLP
+  | "sentinel-incidents"
+  | "sentinel-endpoints"
+  | "sentinel-policies"
+  | "sentinel-forensics";
 
 // ── Multi-Tenant IDAM ──
 export interface Organization {

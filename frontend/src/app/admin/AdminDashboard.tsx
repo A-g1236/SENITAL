@@ -9,6 +9,7 @@ import {
   Power, PowerOff, Lock,
   Terminal, RefreshCw, ArrowLeft, Search, X,
   Cpu, Database, Radio, Server, BarChart3, HardDrive, Users, FileText, Scale,
+  Monitor as MonitorIcon, ScrollText, Crosshair,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,10 @@ import PrivateLLMView from "./PrivateLLMView";
 import UserManagementView from "./UserManagementView";
 import CostAnalyticsView from "./CostAnalyticsView";
 import ComplianceView from "./ComplianceView";
+import SentinelIncidentsView from "./sentinel/SentinelIncidentsView";
+import SentinelEndpointsView from "./sentinel/SentinelEndpointsView";
+import SentinelPoliciesView from "./sentinel/SentinelPoliciesView";
+import SentinelForensicsView from "./sentinel/SentinelForensicsView";
 import { useSecurityEvents } from "@/hooks/useSecurityEvents";
 import { useAuth } from "@/lib/AuthContext";
 
@@ -119,7 +124,7 @@ export function AdminDashboard() {
     return true;
   });
 
-  const NAV: { view: ViewName; icon: React.ReactNode; label: string; badge?: number }[] = [
+  const NAV: { view: ViewName; icon: React.ReactNode; label: string; badge?: number; section?: string }[] = [
     { view: "overview", icon: <BarChart3 className="w-4 h-4" />, label: "Overview" },
     { view: "vault", icon: <KeyRound className="w-4 h-4" />, label: "API Key Vault", badge: apiKeys.filter(k => k.status === "active").length },
     { view: "feed", icon: <Radio className="w-4 h-4" />, label: "Security Feed", badge: events.length },
@@ -128,6 +133,11 @@ export function AdminDashboard() {
     { view: "users", icon: <Users className="w-4 h-4" />, label: "User Management", badge: users.length },
     { view: "cost-analytics", icon: <DollarSign className="w-4 h-4" />, label: "Cost Analytics" },
     { view: "compliance", icon: <Scale className="w-4 h-4" />, label: "Compliance & ROI" },
+    // ── Sentinel module — endpoint DLP ─────────────────────────────────
+    { view: "sentinel-incidents", icon: <AlertTriangle className="w-4 h-4" />, label: "Endpoint Incidents", section: "Sentinel" },
+    { view: "sentinel-endpoints", icon: <MonitorIcon className="w-4 h-4" />, label: "Sentinel Agents" },
+    { view: "sentinel-policies", icon: <ScrollText className="w-4 h-4" />, label: "Detection Policies" },
+    { view: "sentinel-forensics", icon: <Crosshair className="w-4 h-4" />, label: "Forensics" },
   ];
 
   const initials = (authSession?.email?.[0] ?? "?").toUpperCase();
@@ -151,30 +161,36 @@ export function AdminDashboard() {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">
-          {NAV.map(({ view, icon, label, badge }) => {
+          {NAV.map(({ view, icon, label, badge, section }) => {
             const isActive = activeView === view;
             return (
-              <button
-                key={view}
-                onClick={() => setActiveView(view)}
-                className={cn(
-                  "w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium transition-colors text-left",
-                  isActive
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              <React.Fragment key={view}>
+                {section && (
+                  <div className="px-3 pt-4 pb-1 text-[9px] font-bold tracking-[0.18em] uppercase text-slate-400">
+                    {section}
+                  </div>
                 )}
-              >
-                <span className={cn(isActive ? "text-white" : "text-slate-400")}>{icon}</span>
-                <span className="flex-1">{label}</span>
-                {typeof badge === "number" && badge > 0 && (
-                  <span className={cn(
-                    "text-[10px] font-semibold px-1.5 py-0.5 rounded tabular-nums",
-                    isActive ? "bg-white/15 text-white" : "bg-slate-100 text-slate-600"
-                  )}>
-                    {badge}
-                  </span>
-                )}
-              </button>
+                <button
+                  onClick={() => setActiveView(view)}
+                  className={cn(
+                    "w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium transition-colors text-left",
+                    isActive
+                      ? "bg-slate-900 text-white"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  )}
+                >
+                  <span className={cn(isActive ? "text-white" : "text-slate-400")}>{icon}</span>
+                  <span className="flex-1">{label}</span>
+                  {typeof badge === "number" && badge > 0 && (
+                    <span className={cn(
+                      "text-[10px] font-semibold px-1.5 py-0.5 rounded tabular-nums",
+                      isActive ? "bg-white/15 text-white" : "bg-slate-100 text-slate-600"
+                    )}>
+                      {badge}
+                    </span>
+                  )}
+                </button>
+              </React.Fragment>
             );
           })}
         </nav>
@@ -202,7 +218,21 @@ export function AdminDashboard() {
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <header className="h-14 border-b border-slate-200 bg-white/80 backdrop-blur-md flex items-center justify-between px-6 flex-shrink-0 z-10">
           <div className="flex items-center gap-4">
-            <h1 className="text-sm font-bold tracking-tight text-slate-800">{activeView === "overview" ? "Security Overview" : activeView === "vault" ? "API Key Vault" : activeView === "feed" ? "Live Security Feed" : activeView === "models" ? "Model Registry" : activeView === "private-llm" ? "Private LLMs" : activeView === "users" ? "User Management" : activeView === "cost-analytics" ? "Cost Analytics" : "Compliance & ROI"}</h1>
+            <h1 className="text-sm font-bold tracking-tight text-slate-800">{
+              activeView === "overview" ? "Security Overview"
+              : activeView === "vault" ? "API Key Vault"
+              : activeView === "feed" ? "Live Security Feed"
+              : activeView === "models" ? "Model Registry"
+              : activeView === "private-llm" ? "Private LLMs"
+              : activeView === "users" ? "User Management"
+              : activeView === "cost-analytics" ? "Cost Analytics"
+              : activeView === "compliance" ? "Compliance & ROI"
+              : activeView === "sentinel-incidents" ? "Sentinel · Endpoint Incidents"
+              : activeView === "sentinel-endpoints" ? "Sentinel · Agents"
+              : activeView === "sentinel-policies" ? "Sentinel · Detection Policies"
+              : activeView === "sentinel-forensics" ? "Sentinel · Forensics"
+              : ""
+            }</h1>
             <div className="h-4 w-px bg-slate-200" /><div className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /><span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Operational</span></div>
           </div>
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider shadow-sm"><Lock className="w-3 h-3" />PQC-KEM</div>
@@ -217,6 +247,10 @@ export function AdminDashboard() {
             {activeView === "users" && <UserManagementView key="u" users={users} loading={loadingUsers} onRefresh={fetchUsers} />}
             {activeView === "cost-analytics" && <CostAnalyticsView key="ca" />}
             {activeView === "compliance" && <ComplianceView key="cr" />}
+            {activeView === "sentinel-incidents" && <SentinelIncidentsView key="si" />}
+            {activeView === "sentinel-endpoints" && <SentinelEndpointsView key="se" />}
+            {activeView === "sentinel-policies" && <SentinelPoliciesView key="sp" />}
+            {activeView === "sentinel-forensics" && <SentinelForensicsView key="sf" />}
           </AnimatePresence>
         </div>
       </main>
