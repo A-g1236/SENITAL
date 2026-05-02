@@ -1,55 +1,69 @@
-# Environment files (NEVER commit real keys)
-.env
-.env.local
-.env.production
+```
+# Rust/Cargo
+.target/
+Cargo.lock
+.cargo/
 
-# OS
-.DS_Store
-Thumbs.db
+# Dependencies
+node_modules/
+venv/
+.venv/
+__pycache__/
+.mypy_cache/
+.pytest_cache/
+target/
+.gradle/
 
-# IDE
+# Compiled/Binary files
+*.pyc
+*.class
+*.o
+*.exe
+*.dll
+*.so
+*.a
+*.obj
+*.out
+
+# Editor/IDE files
 .vscode/
 .idea/
 *.swp
 *.swo
-.claude/
+*.tmp
 
-# Vault secrets (NEVER commit)
-.shield_vault.key
-*.pem
-
-# Build artifacts
-**/build/
-**/dist/
-**/dist_portable/
-**/portables/
-**/binaries/
-**/out/
-**/target/
-**/bundle/
-
-# Node
-**/node_modules/
-**/.next/
-**/.turbo/
-*.tsbuildinfo
-
-# Python
-**/__pycache__/
-**/*.pyc
-**/*.pyo
-**/.venv/
-**/venv/
-**/.pytest_cache/
-**/*.egg-info/
-
-# Database
-**/*.db
-**/*.sqlite
+# System files
+.DS_Store
+Thumbs.db
+.env
+.env.local
+*.env.*
 
 # Logs
-**/*.log
+*.log
 
-# Xcode
-xcuserdata/
-*.xcuserstate
+# Coverage
+coverage/
+htmlcov/
+.coverage
+
+# Compressed files
+*.zip
+*.gz
+*.tar
+*.tgz
+*.bz2
+*.xz
+*.7z
+*.rar
+*.zst
+*.lz4
+*.lzh
+*.cab
+*.arj
+*.rpm
+*.deb
+*.Z
+*.lz
+*.lzo
+```
