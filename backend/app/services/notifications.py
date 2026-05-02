@@ -13,9 +13,13 @@ from __future__ import annotations
 import json
 import logging
 import os
+import smtplib
 import urllib.error
 import urllib.request
+from email.mime.text import MIMEText
 from typing import Any, Iterable
+
+from .siem import forward_to_siem
 
 log = logging.getLogger(__name__)
 
@@ -68,15 +72,34 @@ def post_slack(webhook_url: str, incident: dict[str, Any], timeout: float = 5.0)
 
 
 def queue_email(recipients: Iterable[str], subject: str, body: str) -> bool:
-    """Real SMTP delivery is intentionally not wired here — drop a record so
-    operators can see what would have been sent, then return success."""
-    log.info(
-        "email queued: to=%s subject=%r body=%dB",
-        ",".join(recipients),
-        subject,
-        len(body),
-    )
-    return True
+    smtp_host = os.environ.get("SENTINEL_SMTP_HOST")
+    if not smtp_host:
+        log.info("email skipped (no SENTINEL_SMTP_HOST): to=%s subject=%r body=%dB",
+                 ",".join(recipients), subject, len(body))
+        return True
+
+    smtp_port = int(os.environ.get("SENTINEL_SMTP_PORT", "587"))
+    smtp_user = os.environ.get("SENTINEL_SMTP_USER", "")
+    smtp_pass = os.environ.get("SENTINEL_SMTP_PASS", "")
+    from_email = os.environ.get("SENTINEL_EMAIL_FROM", "sentinel@localhost")
+
+    msg = MIMEText(body)
+    msg["Subject"] = subject
+    msg["From"] = from_email
+    msg["To"] = ",".join(recipients)
+
+    try:
+        with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
+            if smtp_port == 587 or os.environ.get("SENTINEL_SMTP_TLS") == "true":
+                server.starttls()
+            if smtp_user and smtp_pass:
+                server.login(smtp_user, smtp_pass)
+            server.send_message(msg)
+        log.info("email sent: to=%s subject=%r", ",".join(recipients), subject)
+        return True
+    except Exception as e:
+        log.error("email delivery failed: %s", e)
+        return False
 
 
 def dispatch(incident: dict[str, Any], min_risk: int = 60) -> dict[str, bool]:
@@ -101,5 +124,7 @@ def dispatch(incident: dict[str, Any], min_risk: int = 60) -> dict[str, bool]:
         subject = f"[Sentinel] risk {incident.get('riskScore')} — {incident.get('username')}"
         body = json.dumps(incident, indent=2)
         results["email"] = queue_email(recipients, subject, body)
+
+    results["siem"] = forward_to_siem("incident.high_risk", incident)
 
     return results

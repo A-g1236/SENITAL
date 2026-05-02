@@ -22,12 +22,29 @@ class AgentConfig:
     server_url: str = "http://127.0.0.1:8000"
     api_key: str = "sk_sentinel_demo"
     poll_interval_ms: int = 500
+    heartbeat_interval_s: int = 60
     hostname: str = field(default_factory=socket.gethostname)
     username: str = field(default_factory=lambda: os.environ.get("USER") or os.environ.get("USERNAME") or "unknown")
     block_threshold: int = 60
     log_level: str = "INFO"
+
+    # Feature flags
     enable_clipboard: bool = True
-    enable_network: bool = False  # network monitor stubbed for MVP
+    enable_network: bool = True
+    enable_filesystem: bool = True
+    enable_process_monitor: bool = True
+    enable_usb_monitor: bool = True
+
+    # Data protection
+    enable_screen_capture_detection: bool = False
+    enable_print_restrictions: bool = False
+
+    # DNS filtering
+    dns_block_categories: list = field(default_factory=list)
+    dns_custom_block_list: list = field(default_factory=list)
+
+    # Process control
+    blocked_processes: list = field(default_factory=list)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=2)
@@ -49,9 +66,13 @@ def load_config(path: Path = CONFIG_FILE) -> AgentConfig:
         ("SENTINEL_SERVER_URL", "server_url"),
         ("SENTINEL_API_KEY", "api_key"),
         ("SENTINEL_LOG_LEVEL", "log_level"),
+        ("SENTINEL_HEARTBEAT_INTERVAL", "heartbeat_interval_s"),
     ]:
         if env_key in os.environ:
-            setattr(cfg, attr, os.environ[env_key])
+            val = os.environ[env_key]
+            if attr == "heartbeat_interval_s":
+                val = int(val)
+            setattr(cfg, attr, val)
     return cfg
 
 

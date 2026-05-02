@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, g
 from sqlalchemy import desc, select
 
 from ..auth import require_session
@@ -27,12 +27,18 @@ WINDOW = timedelta(days=30)
 @require_session
 def user_timeline(username: str):
     db = get_session()
-    user = db.scalar(select(User).where(User.username == username))
+    stmt_user = select(User).where(User.username == username)
+    if g.tenant_id:
+        stmt_user = stmt_user.where(User.tenant_id == g.tenant_id)
+    user = db.scalar(stmt_user)
     if not user:
         return jsonify({"detail": "User not found"}), 404
-    rows = db.scalars(
-        select(Incident).where(Incident.username == username).order_by(desc(Incident.timestamp))
-    ).all()
+        
+    stmt_inc = select(Incident).where(Incident.username == username).order_by(desc(Incident.timestamp))
+    if g.tenant_id:
+        stmt_inc = stmt_inc.where(Incident.tenant_id == g.tenant_id)
+        
+    rows = db.scalars(stmt_inc).all()
 
     finding_counter: Counter[str] = Counter()
     dest_counter: Counter[str] = Counter()
@@ -41,6 +47,21 @@ def user_timeline(username: str):
             finding_counter[f.get("type", "?")] += int(f.get("count", 0) or 0)
         if r.destination:
             dest_counter[r.destination] += 1
+
+    # Auto-generate timeline summary
+    narrative = f"{user.username} has triggered {len(rows)} incidents. "
+    if len(rows) == 0:
+        narrative += "No sensitive data exposure detected."
+    else:
+        top_dest = dest_counter.most_common(1)
+        top_find = finding_counter.most_common(1)
+        narrative += f"Primary exposure risk is {top_find[0][0] if top_find else 'general data'} "
+        narrative += f"flowing primarily to {top_dest[0][0] if top_dest and top_dest[0][0] else 'unknown destinations'}. "
+        blocked_count = sum(1 for r in rows if r.blocked)
+        if blocked_count > 0:
+            narrative += f"The gateway successfully blocked {blocked_count} of these attempts."
+        else:
+            narrative += "All incidents were logged but not blocked."
 
     return jsonify(
         {
@@ -51,6 +72,7 @@ def user_timeline(username: str):
                 "blocked": sum(1 for r in rows if r.blocked),
                 "topFindings": finding_counter.most_common(5),
                 "topDestinations": dest_counter.most_common(5),
+                "narrative": narrative,
             },
         }
     )
@@ -60,7 +82,10 @@ def user_timeline(username: str):
 @require_session
 def related_incidents(incident_id: str):
     db = get_session()
-    inc = db.get(Incident, incident_id)
+    stmt_inc = select(Incident).where(Incident.id == incident_id)
+    if g.tenant_id:
+        stmt_inc = stmt_inc.where(Incident.tenant_id == g.tenant_id)
+    inc = db.scalar(stmt_inc)
     if not inc:
         return jsonify({"detail": "Not found"}), 404
 
@@ -69,12 +94,16 @@ def related_incidents(incident_id: str):
     if inc_ts and inc_ts.tzinfo is None:
         inc_ts = inc_ts.replace(tzinfo=timezone.utc)
 
-    candidates = db.scalars(
+    stmt_cand = (
         select(Incident)
         .where(Incident.id != incident_id)
         .where(Incident.timestamp >= cutoff)
-        .order_by(desc(Incident.timestamp))
-        .limit(200)
+    )
+    if g.tenant_id:
+        stmt_cand = stmt_cand.where(Incident.tenant_id == g.tenant_id)
+        
+    candidates = db.scalars(
+        stmt_cand.order_by(desc(Incident.timestamp)).limit(200)
     ).all()
 
     seed_finding_types = {f.get("type") for f in (inc.findings or [])}
@@ -109,7 +138,7 @@ def related_incidents(incident_id: str):
 def correlate():
     """Group incidents by an arbitrary key (default: destination)."""
     key = request.args.get("by", "destination")
-    if key not in {"destination", "username", "hostname", "incidentType"}:
+    if key not in {"destination", "username", "hostname", "incidentType", "fingerprint"}:
         return jsonify({"detail": "invalid 'by' parameter"}), 400
 
     field_map = {
@@ -121,11 +150,18 @@ def correlate():
 
     db = get_session()
     cutoff = datetime.now(timezone.utc) - WINDOW
-    rows = db.scalars(select(Incident).where(Incident.timestamp >= cutoff)).all()
+    stmt = select(Incident).where(Incident.timestamp >= cutoff)
+    if g.tenant_id:
+        stmt = stmt.where(Incident.tenant_id == g.tenant_id)
+    rows = db.scalars(stmt).all()
 
     grouped: dict[str, list[Incident]] = {}
     for r in rows:
-        v = getattr(r, field_map[key].key)
+        if key == "fingerprint":
+            v = f"{r.hostname}@{r.username}"
+        else:
+            v = getattr(r, field_map[key].key)
+            
         grouped.setdefault(v or "—", []).append(r)
 
     clusters = sorted(

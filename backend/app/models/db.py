@@ -19,8 +19,19 @@ def init_db(app: Flask) -> None:
     global _engine, _SessionLocal, db_session
 
     url = app.config["DATABASE_URL"]
-    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-    _engine = create_engine(url, future=True, connect_args=connect_args)
+    if url.startswith("sqlite"):
+        connect_args = {"check_same_thread": False}
+        _engine = create_engine(url, future=True, connect_args=connect_args)
+    else:
+        # Production ready pool tuning
+        _engine = create_engine(
+            url,
+            future=True,
+            pool_size=20,
+            max_overflow=40,
+            pool_recycle=3600,
+            pool_pre_ping=True
+        )
     _SessionLocal = sessionmaker(
         bind=_engine, autoflush=False, autocommit=False, future=True
     )

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, g
 from sqlalchemy import select, desc
 
 from ..auth import require_session
@@ -23,6 +23,8 @@ def list_incidents():
         q = q.where(Incident.risk_score >= risk_min)
     if blocked is not None:
         q = q.where(Incident.blocked.is_(blocked.lower() == "true"))
+    if g.tenant_id:
+        q = q.where(Incident.tenant_id == g.tenant_id)
     rows = db.scalars(q).all()
     total = db.scalar(select(Incident).with_only_columns(Incident.id).order_by(None))
     return jsonify({"incidents": [i.to_dict() for i in rows], "total": len(rows)})
@@ -32,7 +34,10 @@ def list_incidents():
 @require_session
 def get_incident(incident_id: str):
     db = get_session()
-    incident = db.get(Incident, incident_id)
+    stmt = select(Incident).where(Incident.id == incident_id)
+    if g.tenant_id:
+        stmt = stmt.where(Incident.tenant_id == g.tenant_id)
+    incident = db.scalar(stmt)
     if not incident:
         return jsonify({"detail": "Not found"}), 404
     return jsonify({"incident": incident.to_dict()})
@@ -42,7 +47,10 @@ def get_incident(incident_id: str):
 @require_session
 def update_incident(incident_id: str):
     db = get_session()
-    incident = db.get(Incident, incident_id)
+    stmt = select(Incident).where(Incident.id == incident_id)
+    if g.tenant_id:
+        stmt = stmt.where(Incident.tenant_id == g.tenant_id)
+    incident = db.scalar(stmt)
     if not incident:
         return jsonify({"detail": "Not found"}), 404
     body = request.get_json(silent=True) or {}

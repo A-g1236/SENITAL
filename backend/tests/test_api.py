@@ -184,3 +184,18 @@ def test_weekly_summary_pdf(auth_client):
     assert res.data.startswith(b"%PDF-")
     assert b"%%EOF" in res.data
     assert b"SENTINEL" in res.data
+
+
+def test_marketplace_endpoints(auth_client):
+    res = auth_client.get("/api/sentinel/v1/marketplace/status")
+    assert res.status_code == 200
+    assert res.get_json()["status"] == "operational"
+
+    res = auth_client.get("/api/sentinel/v1/marketplace/sdk")
+    assert res.status_code == 200
+    assert "sdk" in res.get_json()
+
+    res = auth_client.get("/api/sentinel/v1/marketplace/usage")
+    assert res.status_code == 200
+    assert "totalScans" in res.get_json()
+

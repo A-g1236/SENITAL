@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, g
 from sqlalchemy import select, desc
 
 from ..auth import require_session
@@ -15,7 +15,10 @@ bp = Blueprint("policies", __name__)
 @require_session
 def list_policies():
     db = get_session()
-    rows = db.scalars(select(Policy).order_by(desc(Policy.updated_at))).all()
+    stmt = select(Policy).order_by(desc(Policy.updated_at))
+    if g.tenant_id:
+        stmt = stmt.where(Policy.tenant_id == g.tenant_id)
+    rows = db.scalars(stmt).all()
     return jsonify({"policies": [p.to_dict() for p in rows]})
 
 
@@ -35,6 +38,8 @@ def create_policy():
         enforcement_level=body.get("enforcementLevel", "warn"),
         scope=body.get("scope", "all"),
         scope_values=list(body.get("scopeValues", [])),
+        expression_rule=body.get("expressionRule"),
+        tenant_id=g.tenant_id,
     )
     db.add(p)
     db.commit()
@@ -46,7 +51,10 @@ def create_policy():
 @require_session
 def update_policy(policy_id: str):
     db = get_session()
-    p = db.get(Policy, policy_id)
+    stmt = select(Policy).where(Policy.id == policy_id)
+    if g.tenant_id:
+        stmt = stmt.where(Policy.tenant_id == g.tenant_id)
+    p = db.scalar(stmt)
     if not p:
         return jsonify({"detail": "Not found"}), 404
     body = request.get_json(silent=True) or {}
@@ -59,6 +67,7 @@ def update_policy(policy_id: str):
         ("enforcementLevel", "enforcement_level"),
         ("scope", "scope"),
         ("scopeValues", "scope_values"),
+        ("expressionRule", "expression_rule"),
     ):
         if key in body:
             setattr(p, attr, body[key])
@@ -76,7 +85,10 @@ def update_policy(policy_id: str):
 @require_session
 def delete_policy(policy_id: str):
     db = get_session()
-    p = db.get(Policy, policy_id)
+    stmt = select(Policy).where(Policy.id == policy_id)
+    if g.tenant_id:
+        stmt = stmt.where(Policy.tenant_id == g.tenant_id)
+    p = db.scalar(stmt)
     if not p:
         return jsonify({"detail": "Not found"}), 404
     name = p.name

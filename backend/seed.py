@@ -14,7 +14,7 @@ from sqlalchemy import select
 from app import create_app
 from app.auth import hash_password
 from app.models.db import get_session
-from app.models.entities import Endpoint, Incident, Policy, User
+from app.models.entities import Endpoint, Incident, Policy, User, Tenant
 
 
 def _ago(**kwargs) -> datetime:
@@ -26,6 +26,12 @@ def seed():
     with app.app_context():
         db = get_session()
 
+        default_tenant = db.scalar(select(Tenant).where(Tenant.name == "Default Organization"))
+        if not default_tenant:
+            default_tenant = Tenant(name="Default Organization")
+            db.add(default_tenant)
+            db.commit()
+
         if db.scalar(select(User).where(User.email == "admin@sentinel.local")) is None:
             db.add(
                 User(
@@ -34,6 +40,7 @@ def seed():
                     password_hash=hash_password("sentinel123"),
                     role="admin",
                     department="Security",
+                    tenant_id=default_tenant.id,
                 )
             )
 
@@ -60,6 +67,7 @@ def seed():
                     risk_score=risk,
                     incident_count=count,
                     last_incident_at=last,
+                    tenant_id=default_tenant.id,
                 )
             )
         db.commit()
@@ -87,6 +95,7 @@ def seed():
                     last_seen=last,
                     ip_address=ip,
                     incident_count=count,
+                    tenant_id=default_tenant.id,
                 )
             )
         db.commit()
@@ -147,6 +156,7 @@ def seed():
                     enforcement_level=level,
                     scope=scope,
                     scope_values=scope_vals,
+                    tenant_id=default_tenant.id,
                 )
             )
         db.commit()
@@ -199,6 +209,7 @@ def seed():
                         username=u, hostname=h, source=src, destination=dst,
                         incident_type=t, risk_score=score, findings=findings,
                         content_snippet=snippet, blocked=blocked, timestamp=ts,
+                        tenant_id=default_tenant.id,
                     )
                 )
             db.commit()

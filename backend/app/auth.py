@@ -24,12 +24,13 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
-def issue_token(user_id: str, role: str) -> str:
+def issue_token(user_id: str, role: str, tenant_id: str | None = None) -> str:
     secret = current_app.config["SECRET_KEY"]
     ttl = current_app.config["JWT_TTL_SECONDS"]
     payload = {
         "sub": user_id,
         "role": role,
+        "tenant_id": tenant_id,
         "iat": int(time.time()),
         "exp": int(time.time()) + ttl,
     }
@@ -60,6 +61,7 @@ def require_session(fn: Callable) -> Callable:
             return jsonify({"detail": "Invalid or expired session"}), 401
         g.user_id = claims["sub"]
         g.user_role = claims.get("role", "employee")
+        g.tenant_id = claims.get("tenant_id")
         return fn(*args, **kwargs)
 
     return wrapper
@@ -81,12 +83,15 @@ def require_agent_key(fn: Callable) -> Callable:
 
         expected = current_app.config["AGENT_API_KEY"]
         if expected and provided == expected:
+            g.tenant_id = None  # Admin/default fallback tenant
             return fn(*args, **kwargs)
 
         # Fall back to DB-stored keys
         from .services.api_keys import verify
 
-        if verify(provided):
+        ak = verify(provided)
+        if ak:
+            g.tenant_id = ak.tenant_id
             return fn(*args, **kwargs)
 
         return jsonify({"detail": "Invalid agent key"}), 401

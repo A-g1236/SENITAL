@@ -1,7 +1,5 @@
 // Sentinel module — endpoint DLP types.
-//
-// These mirror the Python backend's response shapes under /api/sentinel/v1.
-// They are intentionally separate from AI-DLP's existing chat/proxy types.
+// Mirror the Python backend's response shapes under /api/sentinel/v1.
 
 export interface SentinelFinding {
   type: string;
@@ -16,14 +14,16 @@ export interface SentinelIncident {
   timestamp: string;
   username: string;
   hostname: string;
-  source: "clipboard" | "network" | "upload" | "browser" | string;
+  source: "clipboard" | "network" | "upload" | "browser" | "process_monitor" | "usb_monitor" | string;
   destination: string;
   incidentType: string;
   riskScore: number;
+  severity: string;
   findings: SentinelFinding[];
   contentSnippet: string;
   blocked: boolean;
   resolved: boolean;
+  assignedTo?: string | null;
   notes?: string | null;
 }
 
@@ -35,9 +35,34 @@ export interface SentinelEndpoint {
   osVersion: string;
   agentVersion: string;
   ipAddress: string;
+  macAddress: string;
+  architecture: string;
   lastSeen: string;
   incidentCount: number;
   status: "online" | "stale" | "offline" | string;
+  cpuUsage: number;
+  memoryUsage: number;
+  diskUsage: number;
+  networkBytesSent: number;
+  networkBytesReceived: number;
+  uptimeSeconds: number;
+  blockedRequests: number;
+  policyId?: string | null;
+  policyVersion: string;
+  components: Record<string, { name: string; status: string; message?: string }> | null;
+}
+
+export interface DeviceCommand {
+  id: string;
+  deviceId: string;
+  commandType: string;
+  payload: any;
+  status: "pending" | "sent" | "completed" | "failed";
+  result: any;
+  issuedBy: string;
+  createdAt: string;
+  sentAt?: string | null;
+  completedAt?: string | null;
 }
 
 export interface SentinelPolicy {
@@ -65,6 +90,17 @@ export interface SentinelStats {
   sparkline: { v: number }[];
   byType: { type: string; count: number }[];
   topUsers: { username: string; risk: number; incidents: number }[];
+}
+
+export interface FleetStats {
+  total: number;
+  online: number;
+  stale: number;
+  offline: number;
+  byPlatform: { platform: string; count: number }[];
+  avgCpu: number;
+  avgMemory: number;
+  totalIncidents: number;
 }
 
 export interface SentinelTimeline {

@@ -3,7 +3,9 @@ name = "sentinel-agent"
 version = "0.1.0"
 description = "Sentinel endpoint agent — detects sensitive data before it reaches AI services."
 requires-python = ">=3.9"
-dependencies = []
+dependencies = [
+    "psutil>=5.9.0",
+]
 
 [project.optional-dependencies]
 fallback = ["pyperclip>=1.8"]
