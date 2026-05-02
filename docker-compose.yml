@@ -1,0 +1,64 @@
+# Merged stack: AI-DLP frontend + AI-DLP backend + Sentinel backend + Postgres.
+#
+# AI-DLP backend  : 8000   (chat / proxy / redaction)
+# Sentinel backend: 8001   (endpoint DLP — incidents, agents, forensics)
+# Frontend        : 3000   (single Next.js console; rewrites /api/sentinel/*
+#                           to the Sentinel backend, /api/v1/* to AI-DLP)
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sentinel
+      POSTGRES_PASSWORD: sentinel
+      POSTGRES_DB: sentinel
+    ports:
+      - "5432:5432"
+    volumes:
+      - sentinel_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinel"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  sentinel-backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SENTINEL_DATABASE_URL: postgresql+psycopg2://sentinel:sentinel@db:5432/sentinel
+      SENTINEL_SECRET_KEY: ${SENTINEL_SECRET_KEY:-dev-secret-change-me}
+      SENTINEL_AGENT_API_KEY: ${SENTINEL_AGENT_API_KEY:-sk_sentinel_demo}
+      SENTINEL_CORS_ORIGINS: http://localhost:3000
+      SENTINEL_PORT: "8001"
+    ports:
+      - "8001:8001"
+    command: >
+      sh -c "python seed.py &&
+             gunicorn -w 4 -b 0.0.0.0:8001 --access-logfile - 'app:create_app()'"
+
+  # AI-DLP backend (Flask) — serves /api/login, /api/v1/* (chat/proxy/redaction).
+  # The Dockerfile lives in ai-dlp/backend/Dockerfile.
+  aidlp-backend:
+    build: ./ai-dlp/backend
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: ${AIDLP_DATABASE_URL:-sqlite:///aidlp.db}
+
+  # AI-DLP frontend (Next.js) — single dashboard for both backends.
+  # Routes /api/sentinel/* -> sentinel-backend:8001 via next.config rewrites.
+  frontend:
+    build: ./ai-dlp/frontend
+    depends_on:
+      - aidlp-backend
+      - sentinel-backend
+    environment:
+      BACKEND_URL: http://aidlp-backend:8000
+    ports:
+      - "3000:3000"
+
+volumes:
+  sentinel_pg:

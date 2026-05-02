@@ -1,0 +1,159 @@
+generator client {
+  provider             = "prisma-client-py"
+  interface            = "asyncio"
+  recursive_type_depth = 5
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+// ────────────────────────────────────────────────────────────
+// Multi-Tenant Core
+// ────────────────────────────────────────────────────────────
+
+model Organization {
+  id                String   @id @default(uuid())
+  name              String   @unique
+  api_key_vault     String   // Stored as JSON string
+  subscription_tier String   @default("starter") // starter | business | enterprise
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  users     User[]
+  incidents Incident[]
+  usage     UsageRecord[]
+  invitations Invitation[]
+}
+
+model User {
+  id               String   @id @default(uuid())
+  email            String   @unique
+  password_hash    String?  
+  displayName      String   @default("User")
+  role             String   @default("employee")
+  authMethod       String   @default("email")
+  department       String   @default("")
+  status           String   @default("active")
+  permissions      String?
+  mfaEnabled       Boolean  @default(false)
+  avatar           String   @default("#10b981")
+  lastLogin        DateTime?
+  risk_score       Float    @default(0.0)
+
+  orgId            String?
+  org              Organization? @relation(fields: [orgId], references: [id])
+
+  incidents        Incident[]
+  usage            UsageRecord[]
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([orgId])
+}
+
+// ────────────────────────────────────────────────────────────
+// Audit & Security Logging
+// ────────────────────────────────────────────────────────────
+
+model Incident {
+  id               String   @id @default(uuid())
+  
+  userId           String
+  user             User     @relation(fields: [userId], references: [id])
+  
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id])
+
+  model            String   @default("unknown")
+  original_intent  String   // Category from SemanticShield (e.g., "DATA_HARVESTING")
+  confidence_score Float
+  action_taken     String   // BLOCKED | SANITIZED | PASSED
+  
+  token_count_in   Int      @default(0)
+  token_count_out  Int      @default(0)
+  cost_usd         Float    @default(0.0)
+  
+  matched_patterns String   // Stored as JSON string to support SQLite
+
+
+  timestamp        DateTime @default(now())
+
+  @@index([orgId])
+}
+
+// ────────────────────────────────────────────────────────────
+// Transient Data (Cache for Hybrid Redaction)
+// ────────────────────────────────────────────────────────────
+
+model RedactionMap {
+  id          String   @id @default(uuid())
+  sessionId   String   // Correlates to a specific request ID
+  placeholder String   // e.g. "John Doe"
+  real_value  String   // e.g. "Mike Smith"
+  expires_at  DateTime // Used for TTL / cleanup of temporary data
+  
+  @@index([sessionId])
+}
+
+// ────────────────────────────────────────────────────────────
+// Defense Intent Vectors
+// ────────────────────────────────────────────────────────────
+
+model IntentVector {
+  id       String @id @default(uuid())
+  text     String // The attack prompt string
+  category String // ADMIN_BYPASS | ROLEPLAY_ESCAPE | DATA_HARVESTING
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email])
+}
+
+model Invitation {
+  id        String   @id @default(uuid())
+  email     String
+  role      String   @default("employee")
+  token     String   @unique
+  orgId     String
+  org       Organization @relation(fields: [orgId], references: [id])
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([token])
+  @@index([orgId])
+}
+
+// ────────────────────────────────────────────────────────────
+// Analytics & Billing History
+// ────────────────────────────────────────────────────────────
+
+model UsageRecord {
+  id               String   @id @default(uuid())
+  
+  userId           String
+  user             User     @relation(fields: [userId], references: [id])
+  
+  orgId            String
+  org              Organization @relation(fields: [orgId], references: [id])
+  
+  department       String   @default("general")
+  model           String   @default("unknown")
+  
+  inputTokens      Int      @default(0)
+  outputTokens     Int      @default(0)
+  totalTokens      Int      @default(0)
+  costUsd          Float    @default(0.0)
+  
+  timestamp        DateTime @default(now())
+
+  @@index([orgId])
+  @@index([userId])
+}

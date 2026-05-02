@@ -1,0 +1,68 @@
+/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/urllib3/__init__.py:35: NotOpenSSLWarning: urllib3 v2 only supports OpenSSL 1.1.1+, currently the 'ssl' module is compiled with 'LibreSSL 2.8.3'. See: https://github.com/urllib3/urllib3/issues/3020
+  warnings.warn(
+Collecting en-core-web-lg==3.8.0
+  Downloading https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl (400.7 MB)
+Installing collected packages: en-core-web-lg
+Successfully installed en-core-web-lg-3.8.0
+WARNING: You are using pip version 21.2.4; however, version 26.0.1 is available.
+You should consider upgrading via the '/Users/ag/Desktop/AI-DLP-main/.venv/bin/python3 -m pip install --upgrade pip' command.
+Some weights of the model checkpoint at dbmdz/bert-large-cased-finetuned-conll03-english were not used when initializing BertForTokenClassification: ['bert.pooler.dense.bias', 'bert.pooler.dense.weight']
+- This IS expected if you are initializing BertForTokenClassification from the checkpoint of a model trained on another task or with another architecture (e.g. initializing a BertForSequenceClassification model from a BertForPreTraining model).
+- This IS NOT expected if you are initializing BertForTokenClassification from the checkpoint of a model that you expect to be exactly identical (initializing a BertForSequenceClassification model from a BertForSequenceClassification model).
+Device set to use mps:0
+Traceback (most recent call last):
+  File "/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/runpy.py", line 197, in _run_module_as_main
+    return _run_code(code, main_globals, None,
+  File "/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/runpy.py", line 87, in _run_code
+    exec(code, run_globals)
+  File "/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/uvicorn/__main__.py", line 4, in <module>
+    uvicorn.main()
+  File "/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/click/core.py", line 1161, in __call__
+    return self.main(*args, **kwargs)
+  File "/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/click/core.py", line 1082, in main
+    rv = self.invoke(ctx)
+  File "/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/click/core.py", line 1443, in invoke
+    return ctx.invoke(self.callback, **ctx.params)
+  File "/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/click/core.py", line 788, in invoke
+    return __callback(*args, **kwargs)
+  File "/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/uvicorn/main.py", line 423, in main
+    run(
+  File "/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/uvicorn/main.py", line 593, in run
+    server.run()
+  File "/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/uvicorn/server.py", line 67, in run
+    return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+  File "/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/uvicorn/_compat.py", line 60, in asyncio_run
+    return loop.run_until_complete(main)
+  File "/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/asyncio/base_events.py", line 642, in run_until_complete
+    return future.result()
+  File "/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/uvicorn/server.py", line 71, in serve
+    await self._serve(sockets)
+  File "/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/uvicorn/server.py", line 78, in _serve
+    config.load()
+  File "/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/uvicorn/config.py", line 439, in load
+    self.loaded_app = import_from_string(self.app)
+  File "/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/uvicorn/importer.py", line 19, in import_from_string
+    module = importlib.import_module(module_str)
+  File "/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/importlib/__init__.py", line 127, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+  File "<frozen importlib._bootstrap>", line 1030, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1007, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 986, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 680, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 850, in exec_module
+  File "<frozen importlib._bootstrap>", line 228, in _call_with_frames_removed
+  File "/Users/ag/Desktop/AI-DLP-main/backend/main.py", line 18, in <module>
+    from backend.services.proxy import proxy_service
+  File "/Users/ag/Desktop/AI-DLP-main/backend/services/proxy.py", line 10, in <module>
+    from backend.services.cost_engine import cost_engine
+  File "/Users/ag/Desktop/AI-DLP-main/backend/services/cost_engine.py", line 5, in <module>
+    from backend.core.db import get_db
+  File "/Users/ag/Desktop/AI-DLP-main/backend/core/db.py", line 6, in <module>
+    from prisma import Prisma
+  File "<frozen importlib._bootstrap>", line 1055, in _handle_fromlist
+  File "/Users/ag/Desktop/AI-DLP-main/.venv/lib/python3.9/site-packages/prisma/__init__.py", line 53, in __getattr__
+    raise RuntimeError(
+RuntimeError: The Client hasn't been generated yet, you must run `prisma generate` before you can use the client.
+See https://prisma-client-py.readthedocs.io/en/stable/reference/troubleshooting/#client-has-not-been-generated-yet
+[38;5;2m✔ Download and installation successful[0m
+You can now load the package via spacy.load('en_core_web_lg')

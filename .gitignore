@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Environment files (NEVER commit real keys)
 .env
 .env.local
@@ -45,3 +46,34 @@ Thumbs.db
 
 # Logs
 **/*.log
+=======
+.DS_Store
+.env
+.env.local
+*.log
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+node_modules/
+.next/
+out/
+*.db
+*.egg-info/
+# AI-DLP build artifacts
+ai-dlp/.venv/
+ai-dlp/frontend/.next/
+ai-dlp/frontend/out/
+ai-dlp/frontend/node_modules/
+# AI-DLP local secrets / private keys (preserved on disk, kept out of git)
+ai-dlp/.env
+ai-dlp/backend/private_key.pem
+ai-dlp/backend/public_key.pem
+ai-dlp/build_log*.txt
+# Build / IDE artifacts that snuck through
+*.tsbuildinfo
+xcuserdata/
+*.xcuserstate
+ai-dlp/frontend/src-tauri/target/
+>>>>>>> 9111a48 (feat: integrate Sentinel endpoint DLP into AI-DLP)
