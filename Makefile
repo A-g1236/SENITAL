@@ -41,7 +41,7 @@ sentinel-backend:
 	cd backend && SENTINEL_PORT=8001 python run.py
 
 aidlp-backend:
-	cd ai-dlp-backend && uvicorn main:app --host 0.0.0.0 --port 8000
+	cd ai-dlp-backend && uvicorn backend.main:app --host 0.0.0.0 --port 8000
 
 agent:
 	cd agent && python -m sentinel_agent

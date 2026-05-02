@@ -1,11 +1,11 @@
 """Scan + report endpoint used by endpoint agents.
 
 Flow:
-  1. Agent posts content → /api/v1/scan
+  1. Agent posts content → /api/sentinel/v1/scan
   2. Engine returns risk score + findings
   3. Agent decides to block locally if risk >= threshold
-  4. Agent posts the decision back via /api/v1/incidents (or this endpoint
-     creates one inline if `report=true` is passed).
+  4. Agent posts the decision back via /api/sentinel/v1/incidents (or this
+     endpoint creates one inline if `report=true` is passed).
 """
 from __future__ import annotations
 

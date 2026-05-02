@@ -1,10 +1,10 @@
 """Forensics endpoints — Phase 3 incident-investigation primitives.
 
-- /api/v1/forensics/users/<username>/timeline → ordered events for one user
-- /api/v1/forensics/incidents/<id>/related   → similar incidents (same
-  user/host/destination/finding-type within the past 30 days)
-- /api/v1/forensics/correlate                 → cluster of incidents by an
-  arbitrary key (user|host|destination)
+- /api/sentinel/v1/forensics/users/<username>/timeline → events for one user
+- /api/sentinel/v1/forensics/incidents/<id>/related    → similar incidents
+  (same user/host/destination/finding-type within the past 30 days)
+- /api/sentinel/v1/forensics/correlate                 → cluster of incidents
+  by an arbitrary key (user|host|destination|incidentType)
 """
 from __future__ import annotations
 
