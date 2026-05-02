@@ -51,7 +51,17 @@ class MockCollection:
     async def create(self, data, **kwargs):
         class MockObj:
             def __repr__(self): return str(self.__dict__)
+            # Return None for any attribute that wasn't seeded explicitly,
+            # so the live code that calls (e.g.) `user.status` or
+            # `user.department` doesn't AttributeError when the real Prisma
+            # schema's defaults aren't in scope.
+            def __getattr__(self, name): return None
         obj = MockObj()
+        # Sensible mock defaults for fields the schema would auto-fill.
+        if self.name == "user":
+            obj.status = "active"
+            obj.mfaEnabled = False
+            obj.lastLogin = None
         for k, v in data.items(): setattr(obj, k, v)
         obj.id = data.get("id") or f"mock-{self.name}-{len(self.records)}"
         obj.createdAt = datetime.now()
