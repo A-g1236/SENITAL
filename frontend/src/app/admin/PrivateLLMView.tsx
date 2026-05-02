@@ -109,8 +109,8 @@ export default function PrivateLLMView({ llms, loading, onRefresh }: {
                 <div className="grid grid-cols-5 gap-4 text-[10px]">
                   <div><span className="text-slate-400 font-bold uppercase tracking-wider">Endpoint</span><div className="font-mono text-slate-500 mt-0.5 truncate">{llm.endpoint}</div></div>
                   <div><span className="text-slate-400 font-bold uppercase tracking-wider">Purpose</span><div className="text-slate-500 mt-0.5 capitalize">{llm.purpose}</div></div>
-                  <div><span className="text-slate-400 font-bold uppercase tracking-wider">Context</span><div className="font-mono text-slate-500 mt-0.5 tabular-nums">{llm.contextWindow.toLocaleString()}</div></div>
-                  <div><span className="text-slate-400 font-bold uppercase tracking-wider">GPU Layers</span><div className="font-mono text-slate-500 mt-0.5 tabular-nums">{llm.gpuLayers}</div></div>
+                  <div><span className="text-slate-400 font-bold uppercase tracking-wider">Context</span><div className="font-mono text-slate-500 mt-0.5 tabular-nums">{llm.contextWindow != null ? llm.contextWindow.toLocaleString() : "—"}</div></div>
+                  <div><span className="text-slate-400 font-bold uppercase tracking-wider">GPU Layers</span><div className="font-mono text-slate-500 mt-0.5 tabular-nums">{llm.gpuLayers ?? "—"}</div></div>
                   <div><span className="text-slate-400 font-bold uppercase tracking-wider">Latency</span><div className="font-mono text-slate-500 mt-0.5 tabular-nums">{llm.latencyMs ? `${llm.latencyMs}ms` : "—"}</div></div>
                 </div>
               </div>
