@@ -1,0 +1,27 @@
+fastapi
+uvicorn
+litellm
+presidio-analyzer
+presidio-anonymizer
+# spacy
+transformers
+torch
+onnxruntime
+optimum
+accelerate
+redis
+pydantic
+python-dotenv
+python-jose[cryptography]
+cryptography
+slowapi
+bcrypt
+sentence-transformers
+prisma
+numpy
+faker
+python-multipart
+httpx
+pypdf
+pytesseract
+Pillow

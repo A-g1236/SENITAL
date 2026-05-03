@@ -1,0 +1,474 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Tailwind v4's automatic scanner skips files ignored by .gitignore.
+   This repo previously ignored *.tsx, so explicitly source app/components/lib
+   to keep the Sentinel console and sign-in utilities generated. */
+@source "./**/*.{ts,tsx}";
+@source "../components/**/*.{ts,tsx}";
+@source "../lib/**/*.{ts,tsx}";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --font-heading: var(--font-heading);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  /* ─── Stitch / Tactical Precision tokens (used by /console/*) ─── */
+  --color-tac-surface: var(--tac-surface);
+  --color-tac-surface-dim: var(--tac-surface-dim);
+  --color-tac-surface-bright: var(--tac-surface-bright);
+  --color-tac-surface-container-lowest: var(--tac-surface-container-lowest);
+  --color-tac-surface-container-low: var(--tac-surface-container-low);
+  --color-tac-surface-container: var(--tac-surface-container);
+  --color-tac-surface-container-high: var(--tac-surface-container-high);
+  --color-tac-surface-container-highest: var(--tac-surface-container-highest);
+  --color-tac-on-surface: var(--tac-on-surface);
+  --color-tac-on-surface-variant: var(--tac-on-surface-variant);
+  --color-tac-outline: var(--tac-outline);
+  --color-tac-outline-variant: var(--tac-outline-variant);
+  --color-tac-primary: var(--tac-primary);
+  --color-tac-primary-action: var(--tac-primary-action);
+  --color-tac-on-primary: var(--tac-on-primary);
+  --color-tac-tertiary: var(--tac-tertiary);
+  --color-tac-error: var(--tac-error);
+  --color-tac-error-container: var(--tac-error-container);
+  --color-tac-success: var(--tac-success);
+  --color-tac-secondary: var(--tac-secondary);
+}
+
+:root {
+  /* Stitch / Tactical Precision palette (dark by default — used inside .tac-theme wrapper) */
+  --tac-surface: #10131a;
+  --tac-surface-dim: #10131a;
+  --tac-surface-bright: #363941;
+  --tac-surface-container-lowest: #0b0e15;
+  --tac-surface-container-low: #191b23;
+  --tac-surface-container: #1d2027;
+  --tac-surface-container-high: #272a31;
+  --tac-surface-container-highest: #32353c;
+  --tac-on-surface: #e1e2ec;
+  --tac-on-surface-variant: #c2c6d6;
+  --tac-outline: #8c909f;
+  --tac-outline-variant: #424754;
+  --tac-primary: #adc6ff;
+  --tac-primary-action: #4d8eff;
+  --tac-on-primary: #002e6a;
+  --tac-tertiary: #ffb786;
+  --tac-error: #ffb4ab;
+  --tac-error-container: #93000a;
+  --tac-success: #34d399;
+  --tac-secondary: #c0c6db;
+}
+
+:root {
+  /* Pure white surface, deep ink text — Claude-inspired light theme */
+  --background: #ffffff;
+  --foreground: #1a1a1a;
+  --card: #ffffff;
+  --card-foreground: #1a1a1a;
+  --popover: #ffffff;
+  --popover-foreground: #1a1a1a;
+  --primary: #1a1a1a;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f4;
+  --secondary-foreground: #1a1a1a;
+  --muted: #f7f7f6;
+  --muted-foreground: #6b6b6b;
+  --accent: #f5f5f4;
+  --accent-foreground: #1a1a1a;
+  --destructive: oklch(0.637 0.237 25.331);
+  --border: #ebebe9;
+  --input: #ebebe9;
+  --ring: #c2c2bf;
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 184.436);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --radius: 0.5rem;
+  --sidebar: #fafaf9;
+  --sidebar-foreground: #1a1a1a;
+  --sidebar-primary: #1a1a1a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f0f0ee;
+  --sidebar-accent-foreground: #1a1a1a;
+  --sidebar-border: #ebebe9;
+  --sidebar-ring: #c2c2bf;
+}
+
+.dark {
+  --background: oklch(0.141 0.005 285.823);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.141 0.005 285.823);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.141 0.005 285.823);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.985 0 0);
+  --primary-foreground: oklch(0.21 0.006 285.885);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.274 0.006 286.033);
+  --muted-foreground: oklch(0.705 0.015 286.067);
+  --accent: oklch(0.274 0.006 286.033);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.637 0.237 25.331);
+  --border: oklch(0.274 0.006 286.033);
+  --input: oklch(0.274 0.006 286.033);
+  --ring: oklch(0.442 0.017 285.786);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 184.436);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --radius: 0.5rem;
+  --sidebar: oklch(0.141 0.005 285.823);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.274 0.006 286.033);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(0.274 0.006 286.033);
+  --sidebar-ring: oklch(0.442 0.017 285.786);
+}
+
+@keyframes shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+}
+
+@layer utilities {
+  .animate-shimmer {
+    animation: shimmer 1.5s ease-in-out infinite;
+  }
+}
+
+/* Composer component styles */
+.composer-container {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 768px;
+  padding: 16px 16px 32px;
+  pointer-events: none;
+  z-index: 50;
+}
+
+.composer-wrapper {
+  pointer-events: auto;
+}
+
+.composer-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.08),
+    0 1px 3px rgba(0, 0, 0, 0.06),
+    0 0 0 1px rgba(0, 0, 0, 0.02);
+  transition:
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.composer-box.has-content {
+  border-color: var(--color-ring);
+  box-shadow:
+    0 6px 24px rgba(0, 0, 0, 0.12),
+    0 2px 6px rgba(0, 0, 0, 0.08),
+    0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+
+.composer-textarea {
+  flex: 1;
+  min-height: 20px;
+  max-height: 160px;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  padding: 4px 0;
+  overflow-y: auto;
+  /* For browsers that support field-sizing */
+  field-sizing: content;
+}
+
+.composer-textarea::placeholder {
+  color: var(--color-muted-foreground);
+}
+
+.composer-textarea::-webkit-scrollbar {
+  width: 6px;
+}
+
+.composer-textarea::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.composer-textarea::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 3px;
+}
+
+.composer-textarea:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.composer-send {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+  cursor: pointer;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+  flex-shrink: 0;
+}
+
+.composer-send.enabled:hover {
+  opacity: 0.85;
+  transform: scale(1.05);
+}
+
+.composer-send.enabled:active {
+  transform: scale(0.95);
+}
+
+.composer-send.disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.composer-pii-indicator {
+  margin-top: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.composer-pii-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-destructive);
+  box-shadow: 0 0 0 3px rgba(227, 68, 96, 0.2);
+  animation: pulse-destructive 2s ease-in-out infinite;
+}
+
+@keyframes pulse-destructive {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(1.1);
+  }
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .composer-container {
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-bottom: 24px;
+  }
+  
+  .composer-box {
+    padding: 7px 10px;
+  }
+  
+  .composer-textarea {
+    font-size: 16px; /* Prevents zoom on iOS */
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Stitch / Tactical Precision console scope
+   Activated by wrapping a tree in `.tac-theme`. All console pages
+   live under /console and share this aesthetic.
+   ──────────────────────────────────────────────────────────── */
+.tac-theme {
+  background-color: var(--tac-surface);
+  color: var(--tac-on-surface);
+  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.tac-theme .tac-mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.tac-theme .tac-label-caps {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.tac-theme .tac-h1 { font-size: 30px; line-height: 1.3; font-weight: 600; }
+.tac-theme .tac-h2 { font-size: 24px; line-height: 1.3; font-weight: 600; }
+.tac-theme .tac-h3 { font-size: 20px; line-height: 1.4; font-weight: 600; }
+.tac-theme .tac-display { font-size: 36px; line-height: 1.2; font-weight: 700; letter-spacing: -0.02em; }
+
+.tac-theme .tac-body-sm { font-size: 12px; line-height: 1.4; }
+.tac-theme .tac-body-md { font-size: 14px; line-height: 1.5; }
+.tac-theme .tac-body-lg { font-size: 16px; line-height: 1.5; }
+
+/* Card wrapper used everywhere — mirrors the bg-surface-container border-white/10 rounded pattern */
+.tac-theme .tac-card {
+  background-color: var(--tac-surface-container);
+  border: 1px solid rgb(255 255 255 / 0.10);
+  border-radius: 0.5rem;
+}
+.tac-theme .tac-card-low {
+  background-color: var(--tac-surface-container-low);
+  border: 1px solid rgb(255 255 255 / 0.10);
+  border-radius: 0.5rem;
+}
+
+/* Severity / status pill */
+.tac-theme .tac-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid;
+}
+.tac-theme .tac-pill-online { background: rgb(173 198 255 / 0.10); color: var(--tac-primary); border-color: rgb(173 198 255 / 0.30); }
+.tac-theme .tac-pill-stale  { background: rgb(255 183 134 / 0.10); color: var(--tac-tertiary); border-color: rgb(255 183 134 / 0.30); }
+.tac-theme .tac-pill-offline{ background: rgb(140 144 159 / 0.10); color: var(--tac-on-surface-variant); border-color: rgb(140 144 159 / 0.30); }
+.tac-theme .tac-pill-error  { background: rgb(255 180 171 / 0.10); color: var(--tac-error); border-color: rgb(255 180 171 / 0.30); }
+
+/* Severity tints used by incidents/risk gauges */
+.tac-theme .tac-sev-critical { color: var(--tac-error); }
+.tac-theme .tac-sev-high     { color: var(--tac-tertiary); }
+.tac-theme .tac-sev-medium   { color: var(--tac-primary); }
+.tac-theme .tac-sev-low      { color: var(--tac-on-surface-variant); }
+
+/* Hard layout guard for the Sentinel sign-in page.
+   This prevents a no-utility / stale-dev-CSS state from collapsing the login
+   into stacked text while still allowing Tailwind utilities to handle details. */
+.sentinel-login-page {
+  min-height: 100vh;
+  overflow: hidden;
+  background: #0b0e15;
+  color: #e1e2ec;
+}
+
+.sentinel-login-page > div {
+  min-height: 100vh;
+}
+
+.sentinel-login-page .max-w-7xl {
+  width: 100%;
+}
+
+.sentinel-login-brand {
+  min-height: 100vh;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.sentinel-login-auth {
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+}
+
+.sentinel-login-card {
+  width: 100%;
+  border: 1px solid rgb(255 255 255 / 0.10);
+  background: rgb(16 19 26 / 0.92);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.42);
+}
+
+@media (min-width: 1024px) {
+  .sentinel-login-page .max-w-7xl {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(420px, 0.95fr);
+  }
+
+  .sentinel-login-brand {
+    display: flex;
+  }
+
+  .sentinel-login-auth {
+    display: flex;
+  }
+}

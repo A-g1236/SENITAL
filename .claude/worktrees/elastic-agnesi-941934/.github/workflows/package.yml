@@ -1,0 +1,106 @@
+name: Build & Release Gateway
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-and-release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: macos
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            platform: windows
+            target: x86_64-pc-windows-msvc
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # 1. Setup Backend Environment
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install Backend Dependencies
+        run: |
+          cd backend
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller prisma
+
+      # 2. Setup Rust & Node
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      # 3. Build Backend Sidecar
+      - name: Pre-download BERT model
+        run: |
+          pip install transformers torch
+          python -c "from transformers import AutoTokenizer, AutoModelForTokenClassification; AutoTokenizer.from_pretrained('dbmdz/bert-large-cased-finetuned-conll03-english'); AutoModelForTokenClassification.from_pretrained('dbmdz/bert-large-cased-finetuned-conll03-english')"
+
+      - name: Build Backend (Sidecar)
+        shell: bash
+        run: |
+          cd backend
+          python -m prisma fetch
+          pyinstaller standalone.spec --noconfirm
+          
+          mkdir -p ../frontend/src-tauri/binaries
+          if [ "${{ matrix.os }}" == "windows-latest" ]; then
+            cp dist/shield-backend.exe ../frontend/src-tauri/binaries/shield-backend-${{ matrix.target }}.exe
+          else
+            cp dist/shield-backend ../frontend/src-tauri/binaries/shield-backend-${{ matrix.target }}
+          fi
+
+      # 4. Build Role-Specific Apps
+      - name: Build Admin App
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_ROLE: admin
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Secure AI Gateway ${{ github.ref_name }}'
+          distPath: frontend/out
+          projectPath: frontend
+          includeRelease: true
+          args: --config "{ \"productName\": \"ShieldAdmin\", \"identifier\": \"com.shieldai.admin\" }"
+          beforeBuildCommand: |
+            cd frontend
+            npm install
+            node scripts/build-roles.js
+            npm run build
+
+      - name: Build Employee App
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_ROLE: employee
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Secure AI Gateway ${{ github.ref_name }}'
+          distPath: frontend/out
+          projectPath: frontend
+          includeRelease: true
+          args: --config "{ \"productName\": \"ShieldEmployee\", \"identifier\": \"com.shieldai.employee\" }"
+          beforeBuildCommand: |
+            cd frontend
+            node scripts/build-roles.js
+            npm run build
