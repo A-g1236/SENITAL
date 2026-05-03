@@ -8,6 +8,8 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
 ];
 
+const sentinelBackendUrl = process.env.SENTINEL_BACKEND_URL ?? "http://127.0.0.1:8001";
+
 const nextConfig: NextConfig = {
   output: process.env.STANDALONE === "true" ? "export" : undefined,
   async headers() {
@@ -44,7 +46,7 @@ const nextConfig: NextConfig = {
       // ── Sentinel module — endpoint-side DLP (separate Flask backend) ──
       {
         source: "/api/sentinel/:path*",
-        destination: "http://127.0.0.1:8001/api/sentinel/:path*",
+        destination: `${sentinelBackendUrl}/api/sentinel/:path*`,
       },
     ];
   },

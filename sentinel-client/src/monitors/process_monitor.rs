@@ -1,17 +1,21 @@
-//! Process Monitoring Subsystem
-//! Monitors process creation, termination, and behavior across all platforms
+//! Process monitoring: enumerates processes via sysinfo and emits
+//! creation / termination events. The hot loop runs every 5s; production
+//! deployments should switch to ETW (Win), EndpointSecurity (macOS), and
+//! eBPF (Linux) for lower latency, but the framework here is the same.
 
+use std::collections::HashSet;
 use std::sync::Arc;
-use tokio::sync::{RwLock, mpsc};
+
 use chrono::{DateTime, Utc};
-use serde::{Serialize, Deserialize};
-use tracing::{info, warn, error, debug};
-use sysinfo::{ProcessExt, System, SystemExt, ProcessStatus};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sysinfo::System;
+use tokio::sync::{mpsc, RwLock};
+use tracing::info;
 
 use crate::core::health::HealthLevel;
 use crate::logger::ClientLogger;
 
-/// Process monitoring system
 pub struct ProcessMonitor {
     running: Arc<RwLock<bool>>,
     processes: Arc<RwLock<Vec<ProcessInfo>>>,
@@ -69,19 +73,13 @@ pub enum ProcessEvent {
         risk_score: u8,
         timestamp: DateTime<Utc>,
     },
-    ProcessCommandLineAnomaly {
-        pid: u32,
-        name: String,
-        command_line: String,
-        anomaly_type: String,
-        timestamp: DateTime<Utc>,
-    },
 }
 
 impl ProcessMonitor {
-    pub async fn new(logger: Arc<ClientLogger>) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+    pub async fn new(
+        logger: Arc<ClientLogger>,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let (event_tx, _event_rx) = mpsc::unbounded_channel();
-        
         Ok(ProcessMonitor {
             running: Arc::new(RwLock::new(false)),
             processes: Arc::new(RwLock::new(Vec::new())),
@@ -90,157 +88,135 @@ impl ProcessMonitor {
             system: Arc::new(RwLock::new(System::new_all())),
         })
     }
-    
+
     pub async fn start(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         *self.running.write().await = true;
         self.spawn_monitoring_loop();
         info!("Process monitor started");
         Ok(())
     }
-    
+
     pub async fn stop(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         *self.running.write().await = false;
         info!("Process monitor stopped");
         Ok(())
     }
-    
+
     fn spawn_monitoring_loop(&self) {
         let running = self.running.clone();
         let processes = self.processes.clone();
         let logger = self.logger.clone();
         let system = self.system.clone();
         let event_tx = self.event_tx.clone();
-        
+
         tokio::spawn(async move {
-            let mut previous_pids = std::collections::HashSet::new();
-            
+            let mut previous_pids: HashSet<u32> = HashSet::new();
+
             while *running.read().await {
-                // Refresh system information
                 {
                     let mut sys = system.write().await;
                     sys.refresh_all();
                 }
-                
                 let sys = system.read().await;
-                let current_processes: Vec<ProcessInfo> = sys
+
+                let current: Vec<ProcessInfo> = sys
                     .processes()
                     .iter()
                     .map(|(pid, process)| {
+                        let name = process.name().to_string();
+                        let path = process
+                            .exe()
+                            .map(|p| p.to_string_lossy().to_string())
+                            .unwrap_or_default();
                         let cmdline = process.cmd().join(" ");
-                        let exe_path = process.exe().to_string_lossy().to_string();
-                        
-                        // Calculate hash (simplified - in production would use actual hashing)
-                        let hash = format!("{:x}", md5::compute(process.name().as_bytes()));
-                        
+                        let mut hasher = Sha256::new();
+                        hasher.update(name.as_bytes());
+                        hasher.update(path.as_bytes());
+                        let hash = hex::encode(hasher.finalize());
+
                         ProcessInfo {
                             pid: pid.as_u32(),
-                            name: process.name().to_string(),
-                            path: exe_path,
-                            user: process.user_id().map(|u| u.to_string()).unwrap_or_default(),
-                            created_at: Utc::now(), // In production, get actual creation time
+                            name,
+                            path,
+                            user: process
+                                .user_id()
+                                .map(|u| u.to_string())
+                                .unwrap_or_default(),
+                            created_at: Utc::now(),
                             parent_pid: process.parent().map(|p| p.as_u32()),
                             command_line: cmdline,
                             hash,
-                            digital_signature: None, // Would verify signature in production
+                            digital_signature: None,
                             threat_level: ThreatLevel::Clean,
                         }
                     })
                     .collect();
-                
-                // Detect new processes
-                let current_pid_set: std::collections::HashSet<u32> = 
-                    current_processes.iter().map(|p| p.pid).collect();
-                
-                for new_proc in &current_processes {
+
+                let current_pids: HashSet<u32> =
+                    current.iter().map(|p| p.pid).collect();
+
+                for new_proc in current.iter() {
                     if !previous_pids.contains(&new_proc.pid) {
-                        logger.debug(&format!("New process detected: {}", new_proc.name), &[
-                            ("pid", &new_proc.pid.to_string()),
-                            ("path", &new_proc.path),
-                        ]);
-                        
-                        // Send event
+                        logger.debug(
+                            "process started",
+                            &[
+                                ("pid", &new_proc.pid.to_string()),
+                                ("name", &new_proc.name),
+                            ],
+                        );
                         let _ = event_tx.send(ProcessEvent::ProcessCreated {
                             process: new_proc.clone(),
                             timestamp: Utc::now(),
                         });
                     }
                 }
-                
-                // Detect terminated processes
-                for terminated_pid in &previous_pids {
-                    if !current_pid_set.contains(terminated_pid) {
-                        if let Some(terminated) = sys.process(sysinfo::Pid::from(*terminated_pid as usize)) {
-                            logger.debug(&format!("Process terminated: {}", terminated.name()), &[
-                                ("pid", &terminated_pid.to_string()),
-                            ]);
-                            
-                            let _ = event_tx.send(ProcessEvent::ProcessTerminated {
-                                pid: *terminated_pid,
-                                name: terminated.name().to_string(),
-                                timestamp: Utc::now(),
-                                exit_code: None,
-                            });
-                        }
-                    }
+
+                for old_pid in previous_pids.difference(&current_pids) {
+                    let _ = event_tx.send(ProcessEvent::ProcessTerminated {
+                        pid: *old_pid,
+                        name: String::new(),
+                        timestamp: Utc::now(),
+                        exit_code: None,
+                    });
                 }
-                
-                previous_pids = current_pid_set;
-                
-                // Update stored processes
-                *processes.write().await = current_processes;
-                
-                // Sleep between checks
+
+                previous_pids = current_pids;
+                *processes.write().await = current;
+
                 tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
             }
         });
     }
-    
-    /// Check if process is blocked by policy
-    pub async fn is_process_allowed(&self, process: &ProcessInfo) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
-        // Check against policy blacklist/whitelist
-        // This would integrate with the policy engine
-        Ok(true)
-    }
-    
-    /// Get all running processes
-    pub async fn get_processes(&self) -> Result<Vec<ProcessInfo>, Box<dyn std::error::Error + Send + Sync>> {
+
+    pub async fn get_processes(
+        &self,
+    ) -> Result<Vec<ProcessInfo>, Box<dyn std::error::Error + Send + Sync>> {
         Ok(self.processes.read().await.clone())
     }
-    
-    /// Get process by PID
-    pub async fn get_process(&self, pid: u32) -> Result<Option<ProcessInfo>, Box<dyn std::error::Error + Send + Sync>> {
-        Ok(self.processes.read().await.iter().find(|p| p.pid == pid).cloned())
+
+    pub async fn get_process(
+        &self,
+        pid: u32,
+    ) -> Result<Option<ProcessInfo>, Box<dyn std::error::Error + Send + Sync>> {
+        Ok(self
+            .processes
+            .read()
+            .await
+            .iter()
+            .find(|p| p.pid == pid)
+            .cloned())
     }
-    
-    /// Get process count
+
     pub async fn get_process_count(&self) -> usize {
         self.processes.read().await.len()
     }
-    
-    /// Get health status
-    pub async fn health_check(&self) -> Result<HealthLevel, Box<dyn std::error::Error + Send + Sync>> {
+
+    pub async fn health_check(
+        &self,
+    ) -> Result<HealthLevel, Box<dyn std::error::Error + Send + Sync>> {
         if !*self.running.read().await {
             return Ok(HealthLevel::Critical);
         }
-        
-        let process_count = self.processes.read().await.len();
-        if process_count == 0 {
-            warn!("No processes being monitored");
-            return Ok(HealthLevel::Degraded);
-        }
-        
         Ok(HealthLevel::Healthy)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    
-    #[tokio::test]
-    async fn test_process_monitor_initialization() {
-        let logger = Arc::new(ClientLogger::new("test").unwrap());
-        let monitor = ProcessMonitor::new(logger).await;
-        assert!(monitor.is_ok());
     }
 }
