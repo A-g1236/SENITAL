@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from flask import Blueprint, jsonify, request, g
 from sqlalchemy import select, desc
 
-from ..auth import require_session
+from ..auth import require_agent_key, require_session
 from ..models.db import get_session
-from ..models.entities import Incident
+from ..models.entities import Endpoint, Incident
 from ..services import audit
 
 bp = Blueprint("incidents", __name__)
@@ -28,6 +30,79 @@ def list_incidents():
     rows = db.scalars(q).all()
     total = db.scalar(select(Incident).with_only_columns(Incident.id).order_by(None))
     return jsonify({"incidents": [i.to_dict() for i in rows], "total": len(rows)})
+
+
+@bp.post("/incidents")
+@require_agent_key
+def create_incident():
+    body = request.get_json(silent=True) or {}
+    hostname = body.get("hostname", "")
+    username = body.get("username", "")
+    if not hostname or not username:
+        return jsonify({"detail": "hostname and username are required"}), 400
+
+    timestamp = None
+    if body.get("timestamp"):
+        try:
+            timestamp = datetime.fromisoformat(body["timestamp"])
+        except ValueError:
+            timestamp = None
+    if timestamp is None:
+        timestamp = datetime.now(timezone.utc)
+
+    details = body.get("details", {})
+    findings = details if isinstance(details, list) else [details] if details else []
+
+    incident = Incident(
+        timestamp=timestamp,
+        username=username,
+        hostname=hostname,
+        source=body.get("category", "agent"),
+        destination=body.get("destination", ""),
+        incident_type=body.get("title", "Agent-reported incident"),
+        risk_score=int(body.get("riskScore", 0)),
+        severity=body.get("severity", "medium"),
+        findings=findings,
+        content_snippet=body.get("description", "")[:512],
+        blocked=bool(body.get("blocked", False)),
+        tenant_id=g.tenant_id,
+    )
+    db = get_session()
+    db.add(incident)
+
+    stmt_ep = select(Endpoint).where(Endpoint.hostname == hostname)
+    if g.tenant_id:
+        stmt_ep = stmt_ep.where(Endpoint.tenant_id == g.tenant_id)
+    ep = db.scalar(stmt_ep)
+    if ep is None:
+        ep = Endpoint(
+            hostname=hostname,
+            username=username,
+            os=body.get("os", "unknown"),
+            os_version=body.get("osVersion", ""),
+            agent_version=body.get("agentVersion", "1.0.0"),
+            ip_address=request.remote_addr or "",
+            tenant_id=g.tenant_id,
+        )
+        db.add(ep)
+
+    ep.last_seen = timestamp
+    ep.incident_count = (ep.incident_count or 0) + 1
+
+    db.commit()
+    audit.record(
+        "incident.create",
+        target_type="incident",
+        target_id=incident.id,
+        detail={
+            "hostname": hostname,
+            "username": username,
+            "riskScore": incident.risk_score,
+            "blocked": incident.blocked,
+        },
+    )
+
+    return jsonify({"incident": incident.to_dict()}), 201
 
 
 @bp.get("/incidents/<incident_id>")

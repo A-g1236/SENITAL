@@ -6,6 +6,7 @@
 
 pub mod communication;
 pub mod core;
+pub mod integrations;
 pub mod logger;
 pub mod monitors;
 pub mod policies;

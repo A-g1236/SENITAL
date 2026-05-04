@@ -7,13 +7,15 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use parking_lot::RwLock as PRwLock;
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use sysinfo::System;
 use tokio::sync::RwLock;
 
 use super::config::ClientConfig;
 use super::error::{ClientError, Result};
-use super::health::{HealthLevel, HealthStatus};
-use crate::communication::{CommunicationManager, HeartbeatPayload};
+use super::health::{ComponentHealth, HealthLevel, HealthStatus, HealthWarning};
+use crate::communication::{CommunicationManager, HeartbeatPayload, HeartbeatResponse, IncidentReport};
+use crate::integrations::IntegrationFramework;
 use crate::logger::ClientLogger;
 use crate::monitors::MonitoringSubsystems;
 use crate::policies::PolicyEngine;
@@ -52,6 +54,7 @@ pub struct SentinelClient {
     pub monitors: Arc<MonitoringSubsystems>,
     pub communication: Arc<CommunicationManager>,
     pub storage: Arc<LocalStorage>,
+    pub integration: Arc<IntegrationFramework>,
     pub logger: Arc<ClientLogger>,
     pub metrics: Arc<RwLock<ClientMetrics>>,
     pub health: Arc<RwLock<HealthStatus>>,
@@ -90,6 +93,12 @@ impl SentinelClient {
                 .map_err(|e| ClientError::Monitoring(e.to_string()))?,
         );
 
+        let integration = Arc::new(
+            IntegrationFramework::new(logger.clone())
+                .await
+                .map_err(|e| ClientError::Other(format!("integration init: {}", e)))?,
+        );
+
         let client = Arc::new(SentinelClient {
             device_id,
             config,
@@ -98,6 +107,7 @@ impl SentinelClient {
             monitors,
             communication,
             storage,
+            integration,
             logger,
             metrics: Arc::new(RwLock::new(ClientMetrics::default())),
             health: Arc::new(RwLock::new(HealthStatus::default())),
@@ -114,6 +124,11 @@ impl SentinelClient {
             .start()
             .await
             .map_err(|e| ClientError::Monitoring(e.to_string()))?;
+
+        self.integration
+            .start()
+            .await
+            .map_err(|e| ClientError::Other(format!("integration start: {}", e)))?;
 
         // Initial policy sync — best-effort. If the server is unreachable on
         // boot we still want to start so cached policies (or defaults) apply.
@@ -182,6 +197,44 @@ impl SentinelClient {
         let metrics = self.metrics.read().await.clone();
         let health = self.health.read().await.clone();
 
+        let components = json!({
+            "process_monitor": {
+                "status": if self.config.monitor_config.enable_process_monitoring {
+                    "running"
+                } else {
+                    "disabled"
+                }
+            },
+            "network_monitor": {
+                "status": if self.config.monitor_config.enable_network_monitoring {
+                    "running"
+                } else {
+                    "disabled"
+                }
+            },
+            "file_monitor": {
+                "status": if self.config.monitor_config.enable_file_monitoring {
+                    "running"
+                } else {
+                    "disabled"
+                }
+            },
+            "clipboard_monitor": {
+                "status": if self.config.monitor_config.enable_clipboard_monitoring {
+                    "running"
+                } else {
+                    "disabled"
+                }
+            },
+            "usb_monitor": {
+                "status": if self.config.monitor_config.enable_usb_monitoring {
+                    "running"
+                } else {
+                    "disabled"
+                }
+            }
+        });
+
         let payload = HeartbeatPayload {
             device_id: self.device_id.clone(),
             hostname: self.device_id.clone(),
@@ -201,10 +254,24 @@ impl SentinelClient {
             uptime_seconds: metrics.uptime_seconds,
             policy_version: self.policy_engine.current_version().await,
             health: format!("{:?}", health.overall),
+            components,
             timestamp: Utc::now(),
         };
 
-        let _resp = self.communication.send_heartbeat(&payload).await?;
+        let resp = self.communication.send_heartbeat(&payload).await?;
+        if let Some(update) = resp.policy_update {
+            let policies = if update.is_array() {
+                update.as_array().cloned().unwrap_or_default()
+            } else {
+                vec![update]
+            };
+            if !policies.is_empty() {
+                self.logger.info("received policy update from server", &[("policy_count", &policies.len().to_string())]);
+                self.policy_engine.apply(policies).await.map_err(|e| ClientError::Policy(e.to_string()))?;
+            }
+        }
+
+        self.process_heartbeat_commands(&resp.commands).await?;
         Ok(())
     }
 
@@ -223,14 +290,48 @@ impl SentinelClient {
 
     pub async fn perform_health_check(&self) -> Result<HealthStatus> {
         let mut overall = HealthLevel::Healthy;
-        if let Ok(level) = self.monitors.health_check().await {
-            overall = worse(overall, level);
+        let mut components = std::collections::HashMap::new();
+        let mut warnings = Vec::new();
+
+        let monitor_health = self.monitors.health_check().await?;
+        overall = worse(overall, monitor_health);
+        components.insert(
+            "monitoring".to_string(),
+            ComponentHealth {
+                name: "Monitoring Subsystems".to_string(),
+                status: monitor_health,
+                last_check: Utc::now(),
+                message: Some("Monitoring subsystems evaluated".to_string()),
+            },
+        );
+
+        let disk_usage_mb = self.storage.check_disk_usage().unwrap_or_default();
+        if disk_usage_mb > 5120.0 {
+            overall = worse(overall, HealthLevel::Degraded);
+            warnings.push(HealthWarning {
+                level: HealthLevel::Degraded,
+                message: format!("storage directory exceeds 5GB: {:.1} MB", disk_usage_mb),
+            });
         }
+        components.insert(
+            "storage".to_string(),
+            ComponentHealth {
+                name: "Local Storage".to_string(),
+                status: if disk_usage_mb > 5120.0 {
+                    HealthLevel::Degraded
+                } else {
+                    HealthLevel::Healthy
+                },
+                last_check: Utc::now(),
+                message: Some(format!("{} MB used", disk_usage_mb)),
+            },
+        );
+
         Ok(HealthStatus {
             overall,
-            components: Default::default(),
+            components,
             last_check: Utc::now(),
-            warnings: Vec::new(),
+            warnings,
         })
     }
 
@@ -275,6 +376,25 @@ impl SentinelClient {
             .apply(policies)
             .await
             .map_err(|e| ClientError::Policy(e.to_string()))?;
+        Ok(())
+    }
+
+    pub async fn report_incident(&self, incident: &IncidentReport) -> Result<()> {
+        match self.communication.report_incident(incident).await {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                self.logger.warn(&format!("incident report failed, queueing locally: {}", e), &[]);
+                self.storage
+                    .append_incident(incident)
+                    .map_err(|io_err| ClientError::Storage(format!("queue incident: {}", io_err)))
+            }
+        }
+    }
+
+    async fn process_heartbeat_commands(&self, commands: &[Value]) -> Result<()> {
+        for command in commands {
+            self.logger.info("received agent command", &[("command", &format!("{:?}", command))]);
+        }
         Ok(())
     }
 }

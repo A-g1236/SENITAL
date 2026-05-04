@@ -67,6 +67,23 @@ def require_session(fn: Callable) -> Callable:
     return wrapper
 
 
+def _resolve_agent_key(provided: str) -> tuple[bool, str | None]:
+    if not provided:
+        return False, None
+
+    expected = current_app.config["AGENT_API_KEY"]
+    if expected and provided == expected:
+        return True, None
+
+    from .services.api_keys import verify
+
+    ak = verify(provided)
+    if ak:
+        return True, ak.tenant_id
+
+    return False, None
+
+
 def require_agent_key(fn: Callable) -> Callable:
     """Require the X-Sentinel-Agent-Key header.
 
@@ -78,22 +95,41 @@ def require_agent_key(fn: Callable) -> Callable:
     @wraps(fn)
     def wrapper(*args, **kwargs):
         provided = request.headers.get("X-Sentinel-Agent-Key", "")
-        if not provided:
+        valid, tenant_id = _resolve_agent_key(provided)
+        if not valid:
             return jsonify({"detail": "Agent key required"}), 401
 
-        expected = current_app.config["AGENT_API_KEY"]
-        if expected and provided == expected:
-            g.tenant_id = None  # Admin/default fallback tenant
+        g.tenant_id = tenant_id
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def require_session_or_agent_key(fn: Callable) -> Callable:
+    """Require either a valid user session or a valid agent API key."""
+
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        token = request.cookies.get(COOKIE_NAME)
+        if not token:
+            auth = request.headers.get("Authorization", "")
+            if auth.startswith("Bearer "):
+                token = auth.split(" ", 1)[1]
+
+        if token:
+            claims = decode_token(token)
+            if claims:
+                g.user_id = claims["sub"]
+                g.user_role = claims.get("role", "employee")
+                g.tenant_id = claims.get("tenant_id")
+                return fn(*args, **kwargs)
+
+        provided = request.headers.get("X-Sentinel-Agent-Key", "")
+        valid, tenant_id = _resolve_agent_key(provided)
+        if valid:
+            g.tenant_id = tenant_id
             return fn(*args, **kwargs)
 
-        # Fall back to DB-stored keys
-        from .services.api_keys import verify
-
-        ak = verify(provided)
-        if ak:
-            g.tenant_id = ak.tenant_id
-            return fn(*args, **kwargs)
-
-        return jsonify({"detail": "Invalid agent key"}), 401
+        return jsonify({"detail": "Authentication required"}), 401
 
     return wrapper

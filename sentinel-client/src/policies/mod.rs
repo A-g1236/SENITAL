@@ -84,6 +84,74 @@ impl PolicyEngine {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::logger::ClientLogger;
+    use serde_json::json;
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn policy_engine_blocks_matching_process() {
+        let logger = Arc::new(ClientLogger::new("test").unwrap());
+        let engine = PolicyEngine::new(logger);
+        let policy = json!([{
+            "id": "rule-1",
+            "rules": [{
+                "id": "block-1",
+                "description": "Block suspicious binary",
+                "condition": {
+                    "type": "ProcessExecution",
+                    "executable": "malware.exe"
+                },
+                "action": {"type": "Block"}
+            }]
+        }]);
+
+        engine.apply(policy.as_array().cloned().unwrap()).await.unwrap();
+
+        let decision = engine
+            .evaluate(&PolicyAction::ProcessStart {
+                name: "C:\\Program Files\\malware.exe".to_string(),
+                path: "C:\\Program Files\\malware.exe".to_string(),
+            })
+            .await;
+
+        assert!(!decision.allowed);
+        assert_eq!(decision.matched_rule_id.as_deref(), Some("block-1"));
+    }
+
+    #[tokio::test]
+    async fn policy_engine_allows_non_matching_process() {
+        let logger = Arc::new(ClientLogger::new("test").unwrap());
+        let engine = PolicyEngine::new(logger);
+        let policy = json!([{
+            "id": "rule-1",
+            "rules": [{
+                "id": "block-1",
+                "description": "Block suspicious binary",
+                "condition": {
+                    "type": "ProcessExecution",
+                    "executable": "malware.exe"
+                },
+                "action": {"type": "Block"}
+            }]
+        }]);
+
+        engine.apply(policy.as_array().cloned().unwrap()).await.unwrap();
+
+        let decision = engine
+            .evaluate(&PolicyAction::ProcessStart {
+                name: "C:\\Program Files\\good.exe".to_string(),
+                path: "C:\\Program Files\\good.exe".to_string(),
+            })
+            .await;
+
+        assert!(decision.allowed);
+        assert!(decision.matched_rule_id.is_none());
+    }
+}
+
 fn match_rule(rule: &Value, action: &PolicyAction) -> Option<PolicyDecision> {
     let cond = rule.get("condition")?;
     let cond_type = cond.get("type").and_then(|v| v.as_str())?;

@@ -1,5 +1,6 @@
 // Devices Redux Slice with RTK Query
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
+import api, { API_PREFIX } from '../../api/client';
 import type { RootState } from '../index';
 import type { Device, DeviceFilters, DeviceCommand } from '../../types';
 
@@ -57,18 +58,7 @@ export const fetchDevices = createAsyncThunk(
         queryParams.append('pageSize', params.pageSize.toString());
       }
 
-      const response = await fetch(`/api/devices?${queryParams.toString()}`, {
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch devices');
-      }
-
-      const data = await response.json();
+      const { data } = await api.get(`${API_PREFIX}/devices?${queryParams.toString()}`);
       return data;
     } catch (error: any) {
       return rejectWithValue(error.message);
@@ -80,19 +70,7 @@ export const sendCommand = createAsyncThunk(
   'devices/sendCommand',
   async (payload: { deviceId: string; command: DeviceCommand }, { rejectWithValue }) => {
     try {
-      const response = await fetch(`/api/devices/${payload.deviceId}/command`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-        },
-        body: JSON.stringify(payload.command),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to send command');
-      }
-
+      await api.post(`${API_PREFIX}/devices/${payload.deviceId}/command`, payload.command);
       return { deviceId: payload.deviceId, command: payload.command };
     } catch (error: any) {
       return rejectWithValue(error.message);
@@ -104,19 +82,7 @@ export const assignPolicy = createAsyncThunk(
   'devices/assignPolicy',
   async (payload: { deviceId: string; policyId: string }, { rejectWithValue }) => {
     try {
-      const response = await fetch(`/api/devices/${payload.deviceId}/policy`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-        },
-        body: JSON.stringify({ policyId: payload.policyId }),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to assign policy');
-      }
-
+      await api.put(`${API_PREFIX}/devices/${payload.deviceId}/policy`, { policyId: payload.policyId });
       return payload;
     } catch (error: any) {
       return rejectWithValue(error.message);

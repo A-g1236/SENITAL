@@ -18,9 +18,22 @@ from sqlalchemy import select, func, desc, or_
 
 from ..auth import require_agent_key, require_session
 from ..models.db import get_session
-from ..models.entities import Endpoint, Incident, DeviceCommand as DeviceCommandModel
+from ..models.entities import Endpoint, Incident, Policy, DeviceCommand as DeviceCommandModel
+from ..services import audit
 
 bp = Blueprint("devices", __name__)
+
+def _build_effective_policy_bundle(db):
+    stmt = select(Policy).where(Policy.enabled == True)
+    if g.tenant_id:
+        stmt = stmt.where(Policy.tenant_id == g.tenant_id)
+    policies = db.scalars(stmt).all()
+    if not policies:
+        return [], "none"
+
+    latest_updated = max((p.updated_at for p in policies if p.updated_at), default=datetime.now(timezone.utc))
+    version = f"{latest_updated.isoformat()}-{len(policies)}"
+    return [p.to_dict() for p in policies], version
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -35,35 +48,48 @@ def heartbeat():
         return jsonify({"detail": "hostname required"}), 400
 
     db = get_session()
+    device_id = body.get("device_id", "")
 
-    # Upsert endpoint
-    stmt = select(Endpoint).where(Endpoint.hostname == hostname)
+    stmt = select(Endpoint)
+    if device_id:
+        stmt = stmt.where(Endpoint.id == device_id)
+    else:
+        stmt = stmt.where(Endpoint.hostname == hostname)
     if g.tenant_id:
         stmt = stmt.where(Endpoint.tenant_id == g.tenant_id)
     ep = db.scalar(stmt)
 
+    if ep is None and device_id:
+        stmt = select(Endpoint).where(Endpoint.hostname == hostname)
+        if g.tenant_id:
+            stmt = stmt.where(Endpoint.tenant_id == g.tenant_id)
+        ep = db.scalar(stmt)
+
     now = datetime.now(timezone.utc)
 
     if ep is None:
-        ep = Endpoint(
-            hostname=hostname,
-            username=body.get("username", "unknown"),
-            os=body.get("platform_name", "unknown"),
-            os_version=body.get("os_version", ""),
-            agent_version=body.get("agent_version", "1.0.0"),
-            ip_address=body.get("ip_address", request.remote_addr or ""),
-            mac_address=body.get("mac_address", ""),
-            architecture=body.get("architecture", ""),
-            cpu_usage=body.get("cpu_usage", 0.0),
-            memory_usage=body.get("memory_usage", 0.0),
-            disk_usage=body.get("disk_usage", 0.0),
-            network_bytes_sent=body.get("network_bytes_sent", 0),
-            network_bytes_received=body.get("network_bytes_received", 0),
-            uptime_seconds=body.get("uptime_seconds", 0),
-            policy_version=body.get("policy_version", ""),
-            components=body.get("components", {}),
-            tenant_id=g.tenant_id,
-        )
+        endpoint_args = {
+            "hostname": hostname,
+            "username": body.get("username", "unknown"),
+            "os": body.get("platform_name", "unknown"),
+            "os_version": body.get("os_version", ""),
+            "agent_version": body.get("agent_version", "1.0.0"),
+            "ip_address": body.get("ip_address", request.remote_addr or ""),
+            "mac_address": body.get("mac_address", ""),
+            "architecture": body.get("architecture", ""),
+            "cpu_usage": body.get("cpu_usage", 0.0),
+            "memory_usage": body.get("memory_usage", 0.0),
+            "disk_usage": body.get("disk_usage", 0.0),
+            "network_bytes_sent": body.get("network_bytes_sent", 0),
+            "network_bytes_received": body.get("network_bytes_received", 0),
+            "uptime_seconds": body.get("uptime_seconds", 0),
+            "policy_version": body.get("policy_version", ""),
+            "components": body.get("components", {}),
+            "tenant_id": g.tenant_id,
+        }
+        if device_id:
+            endpoint_args["id"] = device_id
+        ep = Endpoint(**endpoint_args)
         db.add(ep)
     else:
         ep.last_seen = now
@@ -80,8 +106,13 @@ def heartbeat():
         ep.network_bytes_sent = body.get("network_bytes_sent", ep.network_bytes_sent)
         ep.network_bytes_received = body.get("network_bytes_received", ep.network_bytes_received)
         ep.uptime_seconds = body.get("uptime_seconds", ep.uptime_seconds)
-        ep.policy_version = body.get("policy_version", ep.policy_version)
         ep.components = body.get("components", ep.components)
+
+    policy_bundle, policy_version = _build_effective_policy_bundle(db)
+    policy_update = None
+    if policy_bundle and policy_version != body.get("policy_version", ""):
+        policy_update = policy_bundle
+    ep.policy_version = policy_version
 
     db.commit()
 
@@ -104,7 +135,7 @@ def heartbeat():
         "status": "ok",
         "deviceId": ep.id,
         "commands": commands,
-        "policyUpdate": None,  # TODO: compare policy versions and push updates
+        "policyUpdate": policy_update,
     })
 
 
@@ -220,6 +251,44 @@ def send_command(device_id: str):
     db.commit()
 
     return jsonify({"command": cmd.to_dict()}), 201
+
+
+@bp.put("/devices/<device_id>/policy")
+@require_session
+def assign_policy(device_id: str):
+    body = request.get_json(silent=True) or {}
+    policy_id = body.get("policyId") or body.get("policy_id")
+    if not policy_id:
+        return jsonify({"detail": "policyId is required"}), 400
+
+    db = get_session()
+    ep = db.get(Endpoint, device_id)
+    if not ep:
+        return jsonify({"detail": "Device not found"}), 404
+    if g.tenant_id and ep.tenant_id != g.tenant_id:
+        return jsonify({"detail": "Device not found"}), 404
+
+    stmt = select(Policy).where(Policy.id == policy_id)
+    if g.tenant_id:
+        stmt = stmt.where(Policy.tenant_id == g.tenant_id)
+    policy = db.scalar(stmt)
+    if not policy:
+        return jsonify({"detail": "Policy not found"}), 404
+
+    ep.policy_id = policy.id
+    ep.policy_version = policy.updated_at.isoformat() if policy.updated_at else ""
+    db.commit()
+
+    audit.record(
+        "device.assign_policy",
+        target_type="endpoint",
+        target_id=device_id,
+        detail={"policyId": policy.id},
+    )
+
+    return jsonify({"device": ep.to_dict()})
+
+
 
 
 # ═══════════════════════════════════════════════════════════════

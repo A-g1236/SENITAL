@@ -37,6 +37,7 @@ pub struct HeartbeatPayload {
     pub uptime_seconds: u64,
     pub policy_version: String,
     pub health: String,
+    pub components: Value,
     pub timestamp: DateTime<Utc>,
 }
 
