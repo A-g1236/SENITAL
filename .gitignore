@@ -95,3 +95,8 @@ Thumbs.db
 *.tar.xz
 *.tar.zst
 ```
+sentinel-client-rust/target/
+sentinel-client-rust/target
+sentinel-client-rust/target/
+**/target/
+**/target
