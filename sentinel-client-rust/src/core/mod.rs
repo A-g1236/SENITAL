@@ -5,7 +5,7 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 
 // Mock dependencies to allow the core module to compile for now
-use crate::communication::CommunicationManager;
+use crate::communication::{CommunicationManager, HeartbeatMessage, IncidentReport};
 use crate::logger::ClientLogger;
 use crate::monitors::MonitoringSubsystems;
 use crate::policies::PolicyEngine;
@@ -40,13 +40,13 @@ pub struct ClientConfig {
 
 impl ClientConfig {
     pub async fn load_from_file(_path: &str) -> Result<Self, std::io::Error> {
-        // Mock load
+        // Use local backend by default
         Ok(ClientConfig {
-            server_url: "http://localhost".to_string(),
+            server_url: "http://127.0.0.1:8001".to_string(),
             organization_id: "org-1".to_string(),
-            api_key: "api-key".to_string(),
+            api_key: "dev-agent-key-12345".to_string(),
             policy_version: "v1".to_string(),
-            heartbeat_interval: 60,
+            heartbeat_interval: 5,
         })
     }
 }
@@ -192,7 +192,77 @@ impl SentinelClient {
         Ok(uuid::Uuid::new_v4().to_string())
     }
 
-    pub async fn start(&self) -> Result<(), ClientError> {
+    pub async fn start(self: Arc<Self>) -> Result<(), ClientError> {
+        self.monitors.start().await?;
+        self.communication.start().await?;
+
+        let client = self.clone();
+
+        // Report an initial incident for testing
+        let hostname = sysinfo::System::host_name().unwrap_or_else(|| "unknown".to_string());
+        let platform_name = sysinfo::System::name().unwrap_or_else(|| "unknown".to_string());
+        let username = std::env::var("USER").unwrap_or_else(|_| "unknown".to_string());
+
+        let initial_incident = IncidentReport {
+            hostname: hostname.clone(),
+            username: username.clone(),
+            timestamp: Utc::now().to_rfc3339(),
+            category: "agent_startup".to_string(),
+            title: "Agent started".to_string(),
+            description: "Sentinel Agent initialized and started monitoring".to_string(),
+            riskScore: 0,
+            severity: "low".to_string(),
+            blocked: false,
+            details: serde_json::json!({"event": "startup"}),
+            os: platform_name.clone(),
+            osVersion: "unknown".to_string(),
+            agentVersion: "1.0.0".to_string(),
+        };
+
+        if let Err(e) = client.communication.send_incident(initial_incident).await {
+            client.logger.error(&format!("Initial incident report failed: {}", e), &[]);
+        }
+
+        tokio::spawn(async move {
+            loop {
+                let metrics = client.metrics.read().await.clone();
+                let health = client.health.read().await.clone();
+                let status = client.status.read().await.clone();
+                let config = client.config.read().await.clone();
+
+                let hostname = sysinfo::System::host_name().unwrap_or_else(|| "unknown".to_string());
+                let platform_name = sysinfo::System::name().unwrap_or_else(|| "unknown".to_string());
+                let username = std::env::var("USER").unwrap_or_else(|_| "unknown".to_string());
+
+                let heartbeat = HeartbeatMessage {
+                    device_id: client.device_id.clone(),
+                    timestamp: Utc::now(),
+                    status,
+                    metrics,
+                    health,
+                    policy_version: config.policy_version.clone(),
+                    hostname,
+                    username,
+                    platform_name,
+                };
+
+                match client.communication.send_heartbeat(heartbeat).await {
+                    Ok(_) => {
+                        let mut m = client.metrics.write().await;
+                        m.successful_heartbeats += 1;
+                        m.last_heartbeat = Some(Utc::now());
+                    }
+                    Err(e) => {
+                        let mut m = client.metrics.write().await;
+                        m.failed_heartbeats += 1;
+                        client.logger.error(&format!("Heartbeat failed: {}", e), &[]);
+                    }
+                }
+
+                tokio::time::sleep(tokio::time::Duration::from_secs(config.heartbeat_interval)).await;
+            }
+        });
+
         Ok(())
     }
 }
