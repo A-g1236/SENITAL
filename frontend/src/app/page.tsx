@@ -143,7 +143,7 @@ function LoginPageInner() {
         }
       } catch { /* ignore storage errors */ }
 
-      router.push(data.role === "employee" ? "/chat" : "/admin");
+      router.push(data.role === "employee" ? "/chat" : "/console");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "An unknown error occurred");
     } finally {
@@ -586,7 +586,7 @@ function LoginPageInner() {
           </div>
         </motion.div>
       </div>
-    </main>
+    </div>
   );
 }
 

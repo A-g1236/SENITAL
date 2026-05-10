@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use serde::{Serialize, Deserialize};
 use crate::logger::ClientLogger;
 use crate::core::ClientError;
+use sysinfo::System;
 
 pub struct ProcessMonitor {
     running: Arc<RwLock<bool>>,
@@ -66,18 +67,40 @@ impl ProcessMonitor {
         // let logger = self.logger.clone();
 
         tokio::spawn(async move {
+            let mut sys = System::new_all();
             while *running.read().await {
-                if let Ok(current_processes) = Self::enumerate_processes().await {
+                sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+
+                let mut current_processes = Vec::new();
+                for (pid, process) in sys.processes() {
+                    let pid_num = pid.as_u32();
+                    let name = process.name().to_str().unwrap_or("unknown").to_string();
+                    let path = process.exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+                    let cmd_str = process.cmd().iter().map(|s| s.to_string_lossy().to_string()).collect::<Vec<_>>().join(" ");
+
+                    let proc_info = ProcessInfo {
+                        pid: pid_num,
+                        name,
+                        path,
+                        user: "unknown".to_string(), // In real impl, map uid to user
+                        created_at: Utc::now(), // mock
+                        parent_pid: process.parent().map(|p| p.as_u32()),
+                        command_line: cmd_str,
+                        hash: "".to_string(),
+                        digital_signature: None,
+                        threat_level: ThreatLevel::Clean,
+                    };
+                    current_processes.push(proc_info);
+                }
+
+                {
                     let mut procs = processes.write().await;
                     *procs = current_processes;
                 }
+
                 tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
             }
         });
-    }
-
-    async fn enumerate_processes() -> Result<Vec<ProcessInfo>, ClientError> {
-        Ok(Vec::new())
     }
 
     pub async fn is_process_allowed(&self, _process: &ProcessInfo) -> Result<bool, ClientError> {

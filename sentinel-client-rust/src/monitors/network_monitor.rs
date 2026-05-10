@@ -97,7 +97,7 @@ impl NetworkMonitor {
     }
 
     async fn enumerate_connections() -> Result<Vec<NetworkConnection>, ClientError> {
-        Ok(Vec::new())
+        Ok(Vec::new()) // Mock
     }
 
     pub async fn block_ip(&self, ip: String, reason: String) -> Result<(), ClientError> {
