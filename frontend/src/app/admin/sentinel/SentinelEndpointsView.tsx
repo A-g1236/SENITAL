@@ -209,6 +209,8 @@ export default function SentinelEndpointsView() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [platformFilter, setPlatformFilter] = useState("all");
   const [selectedDevice, setSelectedDevice] = useState<SentinelEndpoint | null>(null);
+  const [selectedDeviceIds, setSelectedDeviceIds] = useState<Set<string>>(new Set());
+  const [policies, setPolicies] = useState<any[]>([]);
   const [copied, setCopied] = useState(false);
 
   const serverUrl = typeof window !== "undefined" ? window.location.origin : "";
@@ -216,12 +218,14 @@ export default function SentinelEndpointsView() {
 
   const load = useCallback(async () => {
     try {
-      const [devRes, statsRes] = await Promise.all([
+      const [devRes, statsRes, polRes] = await Promise.all([
         sentinelFetch<{ devices: SentinelEndpoint[] }>(`/devices?status=${statusFilter}&platform=${platformFilter}&search=${search}`),
         sentinelFetch<FleetStats>("/devices/stats"),
+        sentinelFetch<{ policies: any[] }>("/policies"),
       ]);
       setDevices(devRes.devices);
       setFleetStats(statsRes);
+      setPolicies(polRes.policies);
     } catch (e) {
       if (loading) toast.error((e as Error).message);
     } finally {
@@ -254,11 +258,56 @@ export default function SentinelEndpointsView() {
     }
   };
 
+  const sendBulkCommand = async (type: string) => {
+    if (selectedDeviceIds.size === 0) return;
+    try {
+      await sentinelFetch("/devices/bulk-command", {
+        method: "POST",
+        body: JSON.stringify({ type, deviceIds: Array.from(selectedDeviceIds) }),
+      });
+      toast.success(`Sent "${type}" to ${selectedDeviceIds.size} devices`);
+      setSelectedDeviceIds(new Set());
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  const assignBulkPolicy = async (policyId: string) => {
+    if (selectedDeviceIds.size === 0) return;
+    try {
+      await Promise.all(
+        Array.from(selectedDeviceIds).map((id) =>
+          sentinelFetch(`/devices/${id}/policy`, {
+            method: "PUT",
+            body: JSON.stringify({ policyId }),
+          })
+        )
+      );
+      toast.success(`Assigned policy to ${selectedDeviceIds.size} devices`);
+      setSelectedDeviceIds(new Set());
+      load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
   const copyInstallCmd = () => {
     navigator.clipboard.writeText(installCmd);
     setCopied(true);
     toast.success("Copied to clipboard");
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const toggleAll = (checked: boolean) => {
+    if (checked) setSelectedDeviceIds(new Set(devices.map((d) => d.id)));
+    else setSelectedDeviceIds(new Set());
+  };
+
+  const toggleOne = (id: string, checked: boolean) => {
+    const s = new Set(selectedDeviceIds);
+    if (checked) s.add(id);
+    else s.delete(id);
+    setSelectedDeviceIds(s);
   };
 
   const fs = fleetStats || { total: 0, online: 0, stale: 0, offline: 0, avgCpu: 0, avgMemory: 0, totalIncidents: 0, byPlatform: [] };
@@ -276,27 +325,27 @@ export default function SentinelEndpointsView() {
       </div>
 
       {/* Deploy Banner */}
-      <div className="bg-gradient-to-r from-slate-900 to-slate-800 rounded-xl p-5 text-white">
+      <div className="bg-gradient-to-r from-slate-50 to-slate-100 rounded-xl p-5 border border-slate-200">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h4 className="text-[13px] font-bold mb-1 flex items-center gap-2">
-              <Download className="w-4 h-4 text-emerald-400" /> Deploy Sentinel Agent
+            <h4 className="text-[13px] font-bold mb-1 flex items-center gap-2 text-slate-800">
+              <Download className="w-4 h-4 text-emerald-600" /> Deploy Sentinel Agent
             </h4>
-            <p className="text-[11px] text-slate-400 mb-3">Run the install command on endpoints or download the installer scripts.</p>
-            <div className="flex items-center gap-2 bg-black/30 rounded-lg px-4 py-2.5 border border-slate-700 font-mono text-[11px] text-slate-300 max-w-2xl">
-              <span className="text-emerald-400 select-none">$</span>
+            <p className="text-[11px] text-slate-500 mb-3">Run the install command on endpoints or download the installer scripts.</p>
+            <div className="flex items-center gap-2 bg-white rounded-lg px-4 py-2.5 border border-slate-200 font-mono text-[11px] text-slate-600 max-w-2xl shadow-sm">
+              <span className="text-emerald-600 select-none">$</span>
               <code className="flex-1 truncate select-all">{installCmd}</code>
-              <button onClick={copyInstallCmd} className="text-slate-500 hover:text-white transition-colors shrink-0">
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              <button onClick={copyInstallCmd} className="text-slate-400 hover:text-slate-600 transition-colors shrink-0">
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
             </div>
           </div>
           <div className="flex flex-col gap-2 shrink-0">
-            <a href="/install.sh" download="install.sh" className="flex items-center gap-1.5 px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-[11px] rounded-lg transition-all">
+            <a href="/install.sh" download="install.sh" className="flex items-center justify-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] rounded-lg transition-all shadow-sm">
               <Download className="w-3.5 h-3.5" /> macOS / Linux
             </a>
-            <a href="/install.ps1" download="install.ps1" className="flex items-center gap-1.5 px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white font-bold text-[11px] rounded-lg transition-all border border-slate-600">
-              <Download className="w-3.5 h-3.5" /> Windows
+            <a href="/install.ps1" download="install.ps1" className="flex items-center justify-center gap-1.5 px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] rounded-lg transition-all border border-slate-200 shadow-sm">
+              <Download className="w-3.5 h-3.5 text-slate-500" /> Windows
             </a>
           </div>
         </div>
@@ -330,6 +379,41 @@ export default function SentinelEndpointsView() {
         </div>
       </div>
 
+      {/* Bulk Actions Banner */}
+      <AnimatePresence>
+        {selectedDeviceIds.size > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }}
+            className="flex items-center justify-between bg-blue-50 border border-blue-200 rounded-lg px-4 py-2"
+          >
+            <div className="flex items-center gap-3 text-sm font-medium text-blue-800">
+              <Check className="w-4 h-4 text-blue-600" />
+              {selectedDeviceIds.size} devices selected
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                onChange={(e) => {
+                  if (e.target.value) assignBulkPolicy(e.target.value);
+                  e.target.value = "";
+                }}
+                className="text-xs bg-white border border-blue-200 rounded px-2 py-1 outline-none cursor-pointer"
+              >
+                <option value="">Assign Policy...</option>
+                {policies.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+              <button onClick={() => sendBulkCommand("run_scan")} className="text-xs bg-white hover:bg-blue-100 border border-blue-200 rounded px-3 py-1 font-medium transition-colors">
+                Run Scan
+              </button>
+              <button onClick={() => sendBulkCommand("update_now")} className="text-xs bg-white hover:bg-blue-100 border border-blue-200 rounded px-3 py-1 font-medium transition-colors">
+                Update Agents
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Device Table */}
       <Panel title="Fleet Devices" badge={`${devices.length}`} icon={<Monitor className="w-3.5 h-3.5" />}>
         {loading ? (
@@ -340,6 +424,14 @@ export default function SentinelEndpointsView() {
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-slate-200">
+                <th className="pb-3 pr-3 w-8">
+                  <input
+                    type="checkbox"
+                    checked={devices.length > 0 && selectedDeviceIds.size === devices.length}
+                    onChange={(e) => toggleAll(e.target.checked)}
+                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                  />
+                </th>
                 {["Host", "User", "Platform", "Agent", "IP", "CPU", "MEM", "Last Seen", "Incidents", "Status", ""].map((h) => (
                   <th key={h} className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">{h}</th>
                 ))}
@@ -347,7 +439,15 @@ export default function SentinelEndpointsView() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {devices.map((d) => (
-                <tr key={d.id} className="hover:bg-slate-50 cursor-pointer group" onClick={() => setSelectedDevice(d)}>
+                <tr key={d.id} className={cn("hover:bg-slate-50 cursor-pointer group", selectedDeviceIds.has(d.id) && "bg-blue-50/50 hover:bg-blue-50/80")} onClick={() => setSelectedDevice(d)}>
+                  <td className="py-3 pr-3" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      checked={selectedDeviceIds.has(d.id)}
+                      onChange={(e) => toggleOne(d.id, e.target.checked)}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    />
+                  </td>
                   <td className="py-3 pr-3 text-[12px] font-mono font-semibold text-slate-700">{d.hostname}</td>
                   <td className="py-3 pr-3 text-[11px] text-slate-600">{d.username}</td>
                   <td className="py-3 pr-3 text-[11px] text-slate-600">

@@ -38,6 +38,7 @@ def create_app(config: Config | None = None) -> Flask:
     from .api.users import bp as users_bp
     from .api.browser_isolation import bp as browser_isolation_bp
     from .api.marketplace import bp as marketplace_bp
+    from .api.telemetry import bp as telemetry_bp
 
     # Sentinel routes are namespaced under /api/sentinel so they coexist
     # with AI-DLP's chat/proxy backend on the shared frontend.
@@ -57,6 +58,7 @@ def create_app(config: Config | None = None) -> Flask:
         reports_bp,
         browser_isolation_bp,
         marketplace_bp,
+        telemetry_bp,
     ):
         app.register_blueprint(bp, url_prefix="/api/sentinel/v1")
 

@@ -16,7 +16,7 @@ from sqlalchemy import desc, select
 
 from ..auth import require_session
 from ..models.db import get_session
-from ..models.entities import Incident, User
+from ..models.entities import Incident, User, ActivityLog
 
 bp = Blueprint("forensics", __name__)
 
@@ -76,6 +76,32 @@ def user_timeline(username: str):
             },
         }
     )
+
+
+@bp.get("/forensics/users/<username>/activity")
+@require_session
+def user_activity(username: str):
+    db = get_session()
+    
+    # Check if user exists and tenant context
+    stmt_user = select(User).where(User.username == username)
+    if g.tenant_id:
+        stmt_user = stmt_user.where(User.tenant_id == g.tenant_id)
+    user = db.scalar(stmt_user)
+    if not user:
+        return jsonify({"detail": "User not found"}), 404
+        
+    # Get last 500 activity logs
+    stmt_act = select(ActivityLog).where(ActivityLog.username == username).order_by(desc(ActivityLog.timestamp)).limit(500)
+    if g.tenant_id:
+        stmt_act = stmt_act.where(ActivityLog.tenant_id == g.tenant_id)
+        
+    rows = db.scalars(stmt_act).all()
+    
+    return jsonify({
+        "username": username,
+        "activities": [r.to_dict() for r in rows]
+    })
 
 
 @bp.get("/forensics/incidents/<incident_id>/related")

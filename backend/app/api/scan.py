@@ -23,6 +23,7 @@ from ..services import notifications
 from ..services.automation import trigger_automations
 from ..detection.evaluator import evaluate_policy
 from ..services.browser_isolation import start_isolated_session
+from ..services import ticketing
 
 bp = Blueprint("scan", __name__)
 _engine = DetectionEngine()
@@ -50,6 +51,45 @@ def scan():
     }
 
     db = get_session()
+
+    # Pre-calculate anomalies to make them available for dynamic policies
+    username = body.get("username") or "unknown"
+    hostname = body.get("hostname") or "unknown"
+    is_anomalous = False
+    anomaly_desc = ""
+    anomaly_confidence = 0.0
+
+    if result.risk_score > 0:
+        stmt_inc = select(Incident.risk_score).where(Incident.username == username)
+        if g.tenant_id:
+            stmt_inc = stmt_inc.where(Incident.tenant_id == g.tenant_id)
+        historical_incidents = db.scalars(stmt_inc.order_by(Incident.timestamp.desc()).limit(20)).all()
+        
+        # Analyze risk score anomaly
+        anomaly = _anomaly_detector.analyze(result.risk_score, historical_incidents)
+        
+        # Optionally analyze telemetry (CPU, Network) if provided in the body
+        telemetry = {
+            'cpu_usage': body.get('cpu_usage', 0.0),
+            'network_bytes_sent': body.get('network_bytes_sent', 0),
+        }
+        # In a real app we'd fetch historical telemetry from Endpoint metrics history,
+        # but for this demo we'll just use the risk score anomaly
+        
+        if anomaly.is_anomalous:
+            is_anomalous = True
+            anomaly_desc = anomaly.description
+            anomaly_confidence = anomaly.confidence
+            result.risk_score = min(100, result.risk_score + int(anomaly.confidence * 30))
+            result.findings.append(type('Finding', (), {'type': 'behavioral_anomaly', 'to_dict': lambda: {
+                "type": "behavioral_anomaly",
+                "label": "Behavioral Anomaly",
+                "snippet": anomaly.description,
+                "risk_contribution": int(anomaly.confidence * 30),
+            }})())
+
+    eval_context["is_anomalous"] = is_anomalous
+    eval_context["risk_score"] = result.risk_score
 
     isolate_session = None
 
@@ -90,29 +130,9 @@ def scan():
 
     # Optionally persist as an incident in one round-trip
     if body.get("report") and result.risk_score > 0:
-        username = body.get("username") or "unknown"
-        hostname = body.get("hostname") or "unknown"
         snippet = content[:512]
         
-        # Check for behavioral anomalies before saving
-        stmt_inc = select(Incident.risk_score).where(Incident.username == username)
-        if g.tenant_id:
-            stmt_inc = stmt_inc.where(Incident.tenant_id == g.tenant_id)
-            
-        historical_incidents = db.scalars(
-            stmt_inc.order_by(Incident.timestamp.desc()).limit(20)
-        ).all()
-        
-        anomaly = _anomaly_detector.analyze(result.risk_score, historical_incidents)
-        findings = [f.to_dict() for f in result.findings]
-        if anomaly.is_anomalous:
-            findings.append({
-                "type": "behavioral_anomaly",
-                "label": "Behavioral Anomaly",
-                "snippet": anomaly.description,
-                "risk_contribution": int(anomaly.confidence * 30),
-            })
-            result.risk_score = min(100, result.risk_score + int(anomaly.confidence * 30))
+        findings = [f.to_dict() if hasattr(f, 'to_dict') else f for f in result.findings]
 
         incident = Incident(
             username=username,
@@ -172,8 +192,9 @@ def scan():
         # Fan-out to Slack/email channels (best-effort; never blocks scan).
         try:
             notifications.dispatch(incident.to_dict(), min_risk=threshold)
+            ticketing.create_ticket(incident.to_dict())
         except Exception as exc:  # pragma: no cover — defensive
-            current_app.logger.warning("notifications dispatch failed: %s", exc)
+            current_app.logger.warning("notifications/ticketing dispatch failed: %s", exc)
 
         # Trigger auto-remediation playbooks
         try:

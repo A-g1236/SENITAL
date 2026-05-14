@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast, Toaster } from "sonner";
 
 import { useAuth } from "@/lib/AuthContext";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REMEMBER_EMAIL_KEY = "shield_last_email";
@@ -224,8 +225,11 @@ function LoginPageInner() {
       : "Enter the recovery token and your new password.";
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex items-stretch flex-col lg:flex-row">
+    <div className="min-h-screen bg-background text-foreground flex items-stretch flex-col lg:flex-row relative">
       <Toaster theme="light" position="top-right" />
+      <div className="absolute top-4 right-4 z-50">
+        <ThemeToggle />
+      </div>
       {/* ── LEFT PANEL — Branding ── */}
       <div className="lg:w-[480px] xl:w-[540px] bg-card border-r border-border flex flex-col justify-between relative">
         {/* Subtle pattern background */}

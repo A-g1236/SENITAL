@@ -11,6 +11,7 @@ import { secureFetch } from "@/lib/api";
 import { Message } from "@/components/chat/Message";
 import { Composer, type Attachment } from "@/components/chat/Composer";
 import type { ChatMessage } from "@/lib/shared-types";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export function ChatInterface() {
   const { activeModel, setActiveModel } = useModel();
@@ -131,18 +132,21 @@ export function ChatInterface() {
           <span className="text-sm font-semibold tracking-tight text-foreground">Shield</span>
           <span className="text-[11px] text-muted-foreground/70 hidden sm:inline">Secure AI Workspace</span>
         </div>
-        <Select value={activeModel} onValueChange={(val) => setActiveModel(val as ModelType)}>
-          <SelectTrigger className="w-44 h-8 text-sm bg-background border-border hover:bg-muted">
-            <SelectValue placeholder="Select model" />
-          </SelectTrigger>
-          <SelectContent className="bg-background border-border">
-            {availableModels.map(m => (
-              <SelectItem key={m.id} value={m.id} className="text-sm">
-                {m.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="flex items-center gap-2">
+          <Select value={activeModel} onValueChange={(val) => setActiveModel(val as ModelType)}>
+            <SelectTrigger className="w-44 h-8 text-sm bg-background border-border hover:bg-muted">
+              <SelectValue placeholder="Select model" />
+            </SelectTrigger>
+            <SelectContent className="bg-background border-border">
+              {availableModels.map(m => (
+                <SelectItem key={m.id} value={m.id} className="text-sm">
+                  {m.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <ThemeToggle className="h-8 w-8 p-0" />
+        </div>
       </header>
 
       {/* Messages Area - Centered max-width container */}

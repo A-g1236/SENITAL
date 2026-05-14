@@ -25,8 +25,11 @@ import SentinelIncidentsView from "./sentinel/SentinelIncidentsView";
 import SentinelEndpointsView from "./sentinel/SentinelEndpointsView";
 import SentinelPoliciesView from "./sentinel/SentinelPoliciesView";
 import SentinelForensicsView from "./sentinel/SentinelForensicsView";
+import SentinelReportsView from "./sentinel/SentinelReportsView";
+import ThreatIntelligenceView from "./sentinel/ThreatIntelligenceView";
 import { useSecurityEvents } from "@/hooks/useSecurityEvents";
 import { useAuth } from "@/lib/AuthContext";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 // ═══════════════════════════════════════════════
 // UI COMPONENTS — SHARED
@@ -138,6 +141,8 @@ export function AdminDashboard() {
     { view: "sentinel-endpoints", icon: <MonitorIcon className="w-4 h-4" />, label: "Sentinel Agents" },
     { view: "sentinel-policies", icon: <ScrollText className="w-4 h-4" />, label: "Detection Policies" },
     { view: "sentinel-forensics", icon: <Crosshair className="w-4 h-4" />, label: "Forensics" },
+    { view: "sentinel-reports", icon: <FileText className="w-4 h-4" />, label: "Reports" },
+    { view: "threat-intel", icon: <ShieldAlert className="w-4 h-4" />, label: "Threat Intelligence" },
   ];
 
   const initials = (authSession?.email?.[0] ?? "?").toUpperCase();
@@ -145,17 +150,17 @@ export function AdminDashboard() {
   const orgLabel = authSession?.orgName ?? "Organization";
 
   return (
-    <div className="flex h-screen w-full bg-slate-50 text-slate-900 overflow-hidden font-sans">
+    <div className="flex h-screen w-full bg-slate-50 dark:bg-background text-slate-900 dark:text-foreground overflow-hidden font-sans">
       <Toaster theme="light" position="top-right" toastOptions={{ style: { background: "#ffffff", border: "1px solid #e2e8f0", color: "#0f172a", fontSize: "12px" } }} />
 
       {/* ── LEFT SIDEBAR — REAL NAVIGATION ── */}
-      <aside className="w-60 shrink-0 border-r border-slate-200 bg-white flex flex-col">
-        <div className="h-14 px-5 flex items-center gap-2.5 border-b border-slate-200">
-          <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center">
+      <aside className="w-60 shrink-0 border-r border-slate-200 dark:border-border bg-white dark:bg-card flex flex-col">
+        <div className="h-14 px-5 flex items-center gap-2.5 border-b border-slate-200 dark:border-border">
+          <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-primary text-white flex items-center justify-center">
             <Shield className="w-4 h-4" />
           </div>
           <div className="leading-tight">
-            <div className="text-sm font-semibold text-slate-900">Shield Admin</div>
+            <div className="text-sm font-semibold text-slate-900 dark:text-foreground">Shield Admin</div>
             <div className="text-[10px] text-slate-500 truncate max-w-[140px]">{orgLabel}</div>
           </div>
         </div>
@@ -195,13 +200,13 @@ export function AdminDashboard() {
           })}
         </nav>
 
-        <div className="border-t border-slate-200 p-3">
+        <div className="border-t border-slate-200 dark:border-border p-3">
           <div className="flex items-center gap-2.5 px-2 py-2 rounded-lg">
-            <div className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center text-xs font-semibold shrink-0">
+            <div className="w-8 h-8 rounded-full bg-slate-900 dark:bg-primary text-white flex items-center justify-center text-xs font-semibold shrink-0">
               {initials}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-slate-900 truncate">{userLabel}</div>
+              <div className="text-xs font-semibold text-slate-900 dark:text-foreground truncate">{userLabel}</div>
               <div className="text-[10px] text-slate-500 truncate capitalize">{authSession?.role?.replace("_", " ") ?? "user"}</div>
             </div>
             <button
@@ -216,9 +221,9 @@ export function AdminDashboard() {
       </aside>
 
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="h-14 border-b border-slate-200 bg-white/80 backdrop-blur-md flex items-center justify-between px-6 flex-shrink-0 z-10">
+        <header className="h-14 border-b border-slate-200 dark:border-border bg-white/80 dark:bg-background/80 backdrop-blur-md flex items-center justify-between px-6 flex-shrink-0 z-10">
           <div className="flex items-center gap-4">
-            <h1 className="text-sm font-bold tracking-tight text-slate-800">{
+            <h1 className="text-sm font-bold tracking-tight text-slate-800 dark:text-foreground">{
               activeView === "overview" ? "Security Overview"
               : activeView === "vault" ? "API Key Vault"
               : activeView === "feed" ? "Live Security Feed"
@@ -231,11 +236,16 @@ export function AdminDashboard() {
               : activeView === "sentinel-endpoints" ? "Sentinel · Agents"
               : activeView === "sentinel-policies" ? "Sentinel · Detection Policies"
               : activeView === "sentinel-forensics" ? "Sentinel · Forensics"
+              : activeView === "sentinel-reports" ? "Sentinel · Reports"
+              : activeView === "threat-intel" ? "Threat Intelligence"
               : ""
             }</h1>
             <div className="h-4 w-px bg-slate-200" /><div className="flex items-center gap-2"><div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /><span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Operational</span></div>
           </div>
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider shadow-sm"><Lock className="w-3 h-3" />PQC-KEM</div>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-white dark:bg-card border border-slate-200 dark:border-border text-[10px] font-bold text-slate-500 dark:text-muted-foreground uppercase tracking-wider shadow-sm"><Lock className="w-3 h-3" />PQC-KEM</div>
+            <ThemeToggle className="h-8 w-8 p-0" />
+          </div>
         </header>
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           <AnimatePresence mode="wait">
@@ -251,6 +261,8 @@ export function AdminDashboard() {
             {activeView === "sentinel-endpoints" && <SentinelEndpointsView key="se" />}
             {activeView === "sentinel-policies" && <SentinelPoliciesView key="sp" />}
             {activeView === "sentinel-forensics" && <SentinelForensicsView key="sf" />}
+            {activeView === "sentinel-reports" && <SentinelReportsView key="sr" />}
+            {activeView === "threat-intel" && <ThreatIntelligenceView key="ti" />}
           </AnimatePresence>
         </div>
       </main>

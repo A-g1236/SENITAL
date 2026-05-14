@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Search, Activity, Crosshair } from "lucide-react";
+import { Search, Activity, Crosshair, Clock } from "lucide-react";
 import { toast } from "sonner";
 
 import { Panel, EmptyState, RiskBadge, Skeleton } from "../components";
@@ -27,6 +27,10 @@ export default function SentinelForensicsView() {
   const [clusters, setClusters] = useState<SentinelCluster[]>([]);
   const [clustersLoading, setClustersLoading] = useState(true);
 
+  // Activity tracking state
+  const [activities, setActivities] = useState<any[]>([]);
+  const [activitiesLoading, setActivitiesLoading] = useState(false);
+
   // Auto-load clusters once on mount and on `by` change
   useEffect(() => {
     let cancelled = false;
@@ -41,14 +45,19 @@ export default function SentinelForensicsView() {
   const fetchTimeline = async () => {
     if (!username.trim()) return;
     setTimelineLoading(true);
+    setActivitiesLoading(true);
     try {
       const d = await sentinelFetch<SentinelTimeline>(`/forensics/users/${encodeURIComponent(username.trim())}/timeline`);
       setTimeline(d);
+      const acts = await sentinelFetch<{ activities: any[] }>(`/forensics/users/${encodeURIComponent(username.trim())}/activity`);
+      setActivities(acts.activities || []);
     } catch (e) {
       toast.error((e as Error).message);
       setTimeline(null);
+      setActivities([]);
     } finally {
       setTimelineLoading(false);
+      setActivitiesLoading(false);
     }
   };
 
@@ -111,6 +120,40 @@ export default function SentinelForensicsView() {
           </div>
         )}
       </Panel>
+
+      {/* Activity Timeline */}
+      {timeline && (
+        <Panel title="Continuous Activity Tracking" icon={<Clock className="w-3.5 h-3.5" />} badge={`${activities.length} records`}>
+          {activitiesLoading ? (
+            <Skeleton className="h-32 w-full" />
+          ) : activities.length === 0 ? (
+            <EmptyState icon={<Clock className="w-6 h-6" />} title="No activity" description="No continuous activity telemetry found for this user." />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="border-b border-slate-200">
+                    {["Time", "App", "Window Title", "URL", "Duration"].map((h) => (
+                      <th key={h} className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {activities.map((a: any) => (
+                    <tr key={a.id}>
+                      <td className="py-2 pr-4 text-[11px] font-mono text-slate-500 whitespace-nowrap">{new Date(a.timestamp).toLocaleString()}</td>
+                      <td className="py-2 pr-4 text-[11px] font-medium text-slate-700 whitespace-nowrap">{a.appName || "Unknown"}</td>
+                      <td className="py-2 pr-4 text-[11px] text-slate-600 max-w-[200px] truncate">{a.windowTitle || "—"}</td>
+                      <td className="py-2 pr-4 text-[11px] text-slate-500 max-w-[200px] truncate">{a.url || "—"}</td>
+                      <td className="py-2 text-[11px] font-mono text-slate-500 tabular-nums">{a.durationSeconds}s</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Panel>
+      )}
 
       {/* Correlate */}
       <Panel

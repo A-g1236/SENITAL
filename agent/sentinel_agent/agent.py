@@ -38,6 +38,7 @@ from .network import NetworkMonitor
 from .fs_monitor import FileSystemMonitor
 from .process_monitor import ProcessMonitor
 from .usb_monitor import USBMonitor
+from .activity_monitor import ActivityMonitor
 
 log = logging.getLogger("sentinel.agent")
 
@@ -86,6 +87,10 @@ class SentinelAgent:
         )
         self._usb_monitor = USBMonitor(
             callback=self._on_usb_event,
+        )
+        self._activity_monitor = ActivityMonitor(
+            callback=self._on_telemetry_batch,
+            interval=30.0
         )
 
     # ═══════════════════════════════════════════════════════════
@@ -139,6 +144,10 @@ class SentinelAgent:
                 hostname=self.config.hostname,
                 username=self.config.username,
             )
+
+    def _on_telemetry_batch(self, batch) -> None:
+        if batch:
+            self._client.send_telemetry(batch, hostname=self.config.hostname, username=self.config.username)
 
     # ═══════════════════════════════════════════════════════════
     # POLICY & COMMAND HANDLERS
@@ -212,6 +221,7 @@ class SentinelAgent:
         self._fs_monitor.stop()
         self._process_monitor.stop()
         self._usb_monitor.stop()
+        self._activity_monitor.stop()
 
     def run(self) -> int:
         signal.signal(signal.SIGINT, self.stop)
@@ -264,6 +274,9 @@ class SentinelAgent:
         if self.config.enable_usb_monitor:
             self._usb_monitor.start()
             self._heartbeat.set_component_health("usb_monitor", "healthy")
+
+        self._activity_monitor.start()
+        self._heartbeat.set_component_health("activity_monitor", "healthy")
 
         if self._clipboard_ok and self.config.enable_clipboard:
             self._heartbeat.set_component_health("clipboard_monitor", "healthy")

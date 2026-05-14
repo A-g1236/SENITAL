@@ -367,3 +367,33 @@ class DeviceCommand(Base):
             "sentAt": self.sent_at.isoformat() if self.sent_at else None,
             "completedAt": self.completed_at.isoformat() if self.completed_at else None,
         }
+
+class ActivityLog(Base):
+    """Continuous activity and browser telemetry."""
+
+    __tablename__ = "activity_logs"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("act"))
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+    username: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    hostname: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    
+    app_name: Mapped[str] = mapped_column(String(128), default="")
+    window_title: Mapped[str] = mapped_column(Text, default="")
+    url: Mapped[str] = mapped_column(Text, default="")
+    duration_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    
+    tenant_id: Mapped[Optional[str]] = mapped_column(ForeignKey("tenants.id"), nullable=True, index=True)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "timestamp": self.timestamp.isoformat() if self.timestamp else None,
+            "username": self.username,
+            "hostname": self.hostname,
+            "appName": self.app_name,
+            "windowTitle": self.window_title,
+            "url": self.url,
+            "durationSeconds": self.duration_seconds,
+            "tenantId": self.tenant_id,
+        }

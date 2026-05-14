@@ -2,14 +2,13 @@
 
 Analyzes user behavior to detect deviations from their normal risk baseline.
 Calculates the moving average and standard deviation of a user's incident
-risk scores. If a new incident causes a spike > 2 standard deviations from
-their norm, it flags the behavior as anomalous.
+risk scores, network metrics, and process behaviors.
 """
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Sequence
+from typing import Sequence, Dict, Any, List
 
 log = logging.getLogger(__name__)
 
@@ -26,48 +25,45 @@ class AnomalyDetector:
         self.threshold_std_devs = threshold_std_devs
         self.min_history_events = min_history_events
 
-    def analyze(self, current_risk: float, historical_risks: Sequence[float]) -> AnomalyResult:
-        """
-        Analyze a new incident's risk score against the user's historical risk scores.
-        
-        Args:
-            current_risk: The risk score of the new incident.
-            historical_risks: A list of risk scores from the user's past incidents.
-            
-        Returns:
-            AnomalyResult indicating if this event is an anomaly.
-        """
-        if len(historical_risks) < self.min_history_events:
-            # Not enough data to establish a baseline
-            return AnomalyResult(
-                is_anomalous=False,
-                confidence=0.0,
-                baseline_mean=0.0,
-                baseline_std=0.0,
-                description="Insufficient history for baseline"
-            )
+    def _analyze_metric(self, current_val: float, historical_vals: Sequence[float], metric_name: str) -> AnomalyResult:
+        if len(historical_vals) < self.min_history_events:
+            return AnomalyResult(False, 0.0, 0.0, 0.0, f"Insufficient history for {metric_name} baseline")
 
-        mean = sum(historical_risks) / len(historical_risks)
-        variance = sum((x - mean) ** 2 for x in historical_risks) / len(historical_risks)
-        std_dev = variance ** 0.5
+        mean = sum(historical_vals) / len(historical_vals)
+        variance = sum((x - mean) ** 2 for x in historical_vals) / len(historical_vals)
+        std_dev = max(variance ** 0.5, 1.0)
         
-        # If std_dev is 0 (all past events had same risk), assume a small epsilon
-        std_dev = max(std_dev, 1.0)
-
-        deviation = (current_risk - mean) / std_dev
-        
+        deviation = (current_val - mean) / std_dev
         is_anomalous = deviation > self.threshold_std_devs
         confidence = min(deviation / (self.threshold_std_devs * 1.5), 1.0) if is_anomalous else 0.0
         
         desc = ""
         if is_anomalous:
-            desc = f"Risk score {current_risk:.1f} is {deviation:.1f} std devs above normal ({mean:.1f})"
+            desc = f"{metric_name} ({current_val:.1f}) is {deviation:.1f} std devs above normal ({mean:.1f})"
             log.info("Anomaly detected: %s", desc)
 
-        return AnomalyResult(
-            is_anomalous=is_anomalous,
-            confidence=confidence,
-            baseline_mean=mean,
-            baseline_std=std_dev,
-            description=desc
-        )
+        return AnomalyResult(is_anomalous, confidence, mean, std_dev, desc)
+
+    def analyze(self, current_risk: float, historical_risks: Sequence[float]) -> AnomalyResult:
+        return self._analyze_metric(current_risk, historical_risks, "Risk score")
+
+    def analyze_behavior(self, current_telemetry: Dict[str, float], historical_telemetry: List[Dict[str, float]]) -> List[AnomalyResult]:
+        """
+        Analyze network and process behavior anomalies.
+        Expects keys like 'network_bytes_sent', 'cpu_usage', 'memory_usage'.
+        """
+        results = []
+        if not historical_telemetry:
+            return results
+
+        keys_to_analyze = ['network_bytes_sent', 'cpu_usage', 'memory_usage', 'process_count']
+        
+        for key in keys_to_analyze:
+            if key in current_telemetry:
+                hist_vals = [h[key] for h in historical_telemetry if key in h]
+                if hist_vals:
+                    res = self._analyze_metric(current_telemetry[key], hist_vals, key)
+                    if res.is_anomalous:
+                        results.append(res)
+                        
+        return results

@@ -10,6 +10,8 @@ import logging
 import socket
 import threading
 import time
+import sys
+import os
 from typing import Callable
 
 try:
@@ -29,6 +31,52 @@ AI_DOMAINS = [
     "generativelanguage.googleapis.com",
     "perplexity.ai"
 ]
+
+def block_domain(domain: str) -> bool:
+    """Block a domain by adding it to the local hosts file."""
+    hosts_path = "/etc/hosts" if sys.platform != "win32" else r"C:\Windows\System32\drivers\etc\hosts"
+    
+    try:
+        with open(hosts_path, "r") as f:
+            content = f.read()
+        
+        if f"0.0.0.0 {domain}" in content:
+            return True
+            
+        with open(hosts_path, "a") as f:
+            f.write(f"\n0.0.0.0 {domain} # Sentinel Block\n")
+        log.info("Successfully blocked domain: %s", domain)
+        return True
+    except PermissionError:
+        log.warning("Permission denied: Cannot modify hosts file to block %s. Run as Administrator/Root.", domain)
+        return False
+    except Exception as e:
+        log.error("Failed to block domain %s: %s", domain, e)
+        return False
+        
+def unblock_domain(domain: str) -> bool:
+    """Unblock a domain by removing it from the local hosts file."""
+    hosts_path = "/etc/hosts" if sys.platform != "win32" else r"C:\Windows\System32\drivers\etc\hosts"
+    
+    try:
+        with open(hosts_path, "r") as f:
+            lines = f.readlines()
+            
+        new_lines = [line for line in lines if f"0.0.0.0 {domain}" not in line]
+        
+        if len(lines) == len(new_lines):
+            return True
+            
+        with open(hosts_path, "w") as f:
+            f.writelines(new_lines)
+        log.info("Successfully unblocked domain: %s", domain)
+        return True
+    except PermissionError:
+        log.warning("Permission denied: Cannot modify hosts file to unblock %s. Run as Administrator/Root.", domain)
+        return False
+    except Exception as e:
+        log.error("Failed to unblock domain %s: %s", domain, e)
+        return False
 
 class NetworkMonitor:
     def __init__(self, callback: Callable[[str, str], None], poll_interval_s: float = 5.0):

@@ -8,6 +8,8 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import subprocess
+import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable, Dict, List, Optional, Set
@@ -34,6 +36,37 @@ class ProcessInfo:
     memory_mb: float = 0.0
     created_at: str = ""
     status: str = "running"
+    signature_status: str = "unknown"
+
+def verify_signature(path: str) -> str:
+    """Verify digital signature of an executable."""
+    if not path:
+        return "unknown"
+        
+    if sys.platform == "darwin":
+        try:
+            res = subprocess.run(["codesign", "-v", path], capture_output=True, text=True, timeout=1.0)
+            return "valid" if res.returncode == 0 else "invalid/unsigned"
+        except Exception:
+            return "error"
+            
+    elif sys.platform == "win32":
+        # Simplified Windows check - in production we'd use Get-AuthenticodeSignature
+        # or pefile/wintrust API
+        try:
+            ps_cmd = f'(Get-AuthenticodeSignature -FilePath "{path}").Status.ToString()'
+            res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], 
+                               capture_output=True, text=True, timeout=2.0)
+            status = res.stdout.strip()
+            if status == "Valid":
+                return "valid"
+            elif status == "NotSigned":
+                return "unsigned"
+            return "invalid"
+        except Exception:
+            return "error"
+            
+    return "unsupported_os"
 
 
 class ProcessMonitor:
@@ -100,6 +133,7 @@ class ProcessMonitor:
                     memory_mb=round(mem_mb, 1),
                     created_at=datetime.fromtimestamp(info.get("create_time") or 0, tz=timezone.utc).isoformat() if info.get("create_time") else "",
                     status=info.get("status") or "unknown",
+                    signature_status="pending"  # Will be evaluated lazily or on-demand
                 )
             except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                 continue
@@ -126,6 +160,13 @@ class ProcessMonitor:
                         log.warning("BLOCKED process detected: %s (pid=%d)", proc.name, pid)
                         if self._callback:
                             self._callback("blocked_process", proc)
+                    else:
+                        # Verify signature for new processes
+                        proc.signature_status = verify_signature(proc.path)
+                        if proc.signature_status in ["invalid", "invalid/unsigned"]:
+                            log.info("Process with invalid signature detected: %s", proc.name)
+                            if self._callback:
+                                self._callback("invalid_signature", proc)
 
                 # Update state
                 self._known_pids = current_pids

@@ -3,7 +3,7 @@ from __future__ import annotations
 from flask import Blueprint, jsonify, request, g
 from sqlalchemy import select, desc
 
-from ..auth import require_session_or_agent_key, require_session
+from ..auth import require_session_or_agent_key
 from ..models.db import get_session
 from ..models.entities import Policy
 from ..services import audit
