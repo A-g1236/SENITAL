@@ -81,8 +81,8 @@ def heartbeat():
             "memory_usage": body.get("memory_usage", 0.0),
             "disk_usage": body.get("disk_usage", 0.0),
             "network_bytes_sent": body.get("network_bytes_sent", 0),
-            "network_bytes_received": body.get("network_bytes_received", 0),
             "uptime_seconds": body.get("uptime_seconds", 0),
+            "active_window": body.get("active_window", ""),
             "policy_version": body.get("policy_version", ""),
             "components": body.get("components", {}),
             "tenant_id": g.tenant_id,
@@ -106,6 +106,7 @@ def heartbeat():
         ep.network_bytes_sent = body.get("network_bytes_sent", ep.network_bytes_sent)
         ep.network_bytes_received = body.get("network_bytes_received", ep.network_bytes_received)
         ep.uptime_seconds = body.get("uptime_seconds", ep.uptime_seconds)
+        ep.active_window = body.get("active_window", ep.active_window)
         ep.components = body.get("components", ep.components)
 
     policy_bundle, policy_version = _build_effective_policy_bundle(db)
@@ -244,6 +245,60 @@ def send_command(device_id: str):
         device_id=device_id,
         command_type=cmd_type,
         payload=body.get("payload", {}),
+        issued_by=getattr(g, "user_email", "admin"),
+        tenant_id=g.tenant_id,
+    )
+    db.add(cmd)
+    db.commit()
+
+    return jsonify({"command": cmd.to_dict()}), 201
+
+# ═══════════════════════════════════════════════════════════════
+# INTERACTIVE REMOTE DESKTOP (STREAMING & INPUT)
+# ═══════════════════════════════════════════════════════════════
+# In-memory cache for the latest screen frames
+_FRAME_CACHE = {}
+
+@bp.post("/devices/<device_id>/stream")
+@require_agent_key
+def post_stream_frame(device_id: str):
+    """Agent POSTs the latest base64 JPEG frame here."""
+    body = request.get_json(silent=True) or {}
+    frame = body.get("frame")
+    if not frame:
+        return jsonify({"detail": "frame required"}), 400
+    
+    _FRAME_CACHE[device_id] = {
+        "frame": frame,
+        "timestamp": datetime.now(timezone.utc).isoformat()
+    }
+    return jsonify({"status": "ok"}), 200
+
+@bp.get("/devices/<device_id>/stream")
+@require_session
+def get_stream_frame(device_id: str):
+    """Dashboard polls this to get the latest frame."""
+    data = _FRAME_CACHE.get(device_id)
+    if not data:
+        return jsonify({"detail": "No active stream"}), 404
+    return jsonify(data)
+
+@bp.post("/devices/<device_id>/input")
+@require_session
+def send_remote_input(device_id: str):
+    """Dashboard POSTs mouse/keyboard events to be forwarded to agent."""
+    db = get_session()
+    ep = db.get(Endpoint, device_id)
+    if not ep:
+        return jsonify({"detail": "Device not found"}), 404
+
+    body = request.get_json(silent=True) or {}
+    # Payload format: {"events": [{"type": "mousemove", "x": 100, "y": 200}]}
+    
+    cmd = DeviceCommandModel(
+        device_id=device_id,
+        command_type="remote_input",
+        payload=body,
         issued_by=getattr(g, "user_email", "admin"),
         tenant_id=g.tenant_id,
     )

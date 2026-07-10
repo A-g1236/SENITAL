@@ -40,6 +40,7 @@ export interface SentinelEndpoint {
   lastSeen: string;
   incidentCount: number;
   status: "online" | "stale" | "offline" | string;
+  trustScore: number;
   cpuUsage: number;
   memoryUsage: number;
   diskUsage: number;
@@ -47,6 +48,7 @@ export interface SentinelEndpoint {
   networkBytesReceived: number;
   uptimeSeconds: number;
   blockedRequests: number;
+  activeWindow: string;
   policyId?: string | null;
   policyVersion: string;
   components: Record<string, { name: string; status: string; message?: string }> | null;

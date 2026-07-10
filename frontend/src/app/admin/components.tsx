@@ -34,7 +34,7 @@ export function EmptyState({ icon, title, description }: { icon: React.ReactNode
 }
 
 // ── Panel ──
-export function Panel({ title, badge, icon, children }: { title: string; badge: string; icon: React.ReactNode; children: React.ReactNode }) {
+export function Panel({ title, badge, icon, children }: { title: string; badge?: string; icon: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
       {title && (

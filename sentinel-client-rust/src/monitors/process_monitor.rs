@@ -64,8 +64,7 @@ impl ProcessMonitor {
     fn spawn_monitoring_loop(&self) {
         let running = self.running.clone();
         let processes = self.processes.clone();
-        // let logger = self.logger.clone();
-
+        let logger = self.logger.clone();
         tokio::spawn(async move {
             let mut sys = System::new_all();
             while *running.read().await {
@@ -95,6 +94,18 @@ impl ProcessMonitor {
 
                 {
                     let mut procs = processes.write().await;
+                    
+                    // Detect new processes
+                    for new_proc in &current_processes {
+                        if !procs.iter().any(|p| p.pid == new_proc.pid) {
+                            logger.info(&format!("New process detected: {}", new_proc.name), &[
+                                ("pid", &new_proc.pid.to_string()),
+                                ("path", &new_proc.path),
+                                ("command_line", &new_proc.command_line),
+                            ]);
+                        }
+                    }
+                    
                     *procs = current_processes;
                 }
 

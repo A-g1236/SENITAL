@@ -122,6 +122,32 @@ impl CommunicationManager {
         Ok(())
     }
 
+    pub async fn send_telemetry_batch(&self, batch: serde_json::Value, hostname: &str, username: &str) -> Result<(), ClientError> {
+        let url = format!("{}/api/sentinel/v1/telemetry", self.config.server_url);
+
+        let body = serde_json::json!({
+            "hostname": hostname,
+            "username": username,
+            "batch": batch
+        });
+
+        let mut req = self.client.post(&url).json(&body);
+        if !self.config.api_key.is_empty() {
+            req = req.header("X-Sentinel-Agent-Key", &self.config.api_key);
+        }
+
+        let response = req.send().await
+            .map_err(|e| ClientError::CommunicationError(e.to_string()))?;
+
+        if !response.status().is_success() {
+            let status = response.status();
+            let text = response.text().await.unwrap_or_default();
+            return Err(ClientError::CommunicationError(format!("Telemetry batch report failed with status: {} - {}", status, text)));
+        }
+
+        Ok(())
+    }
+
     pub async fn fetch_policies(&self) -> Result<Vec<crate::policies::SecurityPolicy>, ClientError> {
         Ok(Vec::new())
     }

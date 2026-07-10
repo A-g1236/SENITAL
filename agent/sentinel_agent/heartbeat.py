@@ -56,6 +56,7 @@ class HeartbeatPayload:
     network_bytes_received: int = 0
     incident_count: int = 0
     blocked_requests: int = 0
+    active_window: str = ""
     components: Dict[str, Any] = field(default_factory=dict)
     timestamp: str = ""
 
@@ -141,6 +142,7 @@ class HeartbeatManager:
         self._blocked_count = 0
         self._policy_version = ""
         self._components: Dict[str, ComponentHealth] = {}
+        self.active_window = ""
 
     # ── public helpers ──────────────────────────────────────────────
     def increment_incidents(self) -> None:
@@ -191,6 +193,7 @@ class HeartbeatManager:
             network_bytes_received=m["net_recv"],
             incident_count=self._incident_count,
             blocked_requests=self._blocked_count,
+            active_window=self.active_window,
             components={k: asdict(v) for k, v in self._components.items()},
         )
 

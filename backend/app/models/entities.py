@@ -91,6 +91,7 @@ class Endpoint(Base):
     architecture: Mapped[str] = mapped_column(String(16), default="")
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     incident_count: Mapped[int] = mapped_column(Integer, default=0)
+    trust_score: Mapped[int] = mapped_column(Integer, default=100)
 
     # Telemetry fields
     cpu_usage: Mapped[float] = mapped_column(Float, default=0.0)
@@ -100,6 +101,7 @@ class Endpoint(Base):
     network_bytes_received: Mapped[int] = mapped_column(Integer, default=0)
     uptime_seconds: Mapped[int] = mapped_column(Integer, default=0)
     blocked_requests: Mapped[int] = mapped_column(Integer, default=0)
+    active_window: Mapped[str] = mapped_column(String(512), default="")
 
     # Policy tracking
     policy_id: Mapped[Optional[str]] = mapped_column(ForeignKey("policies.id"), nullable=True)
@@ -141,6 +143,7 @@ class Endpoint(Base):
             "architecture": self.architecture,
             "lastSeen": self.last_seen.isoformat() if self.last_seen else None,
             "incidentCount": self.incident_count,
+            "trustScore": self.trust_score,
             "status": self.computed_status(),
             "cpuUsage": self.cpu_usage,
             "memoryUsage": self.memory_usage,
@@ -149,6 +152,7 @@ class Endpoint(Base):
             "networkBytesReceived": self.network_bytes_received,
             "uptimeSeconds": self.uptime_seconds,
             "blockedRequests": self.blocked_requests,
+            "activeWindow": self.active_window,
             "policyId": self.policy_id,
             "policyVersion": self.policy_version,
             "components": self.components,

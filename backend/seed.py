@@ -82,6 +82,9 @@ def seed():
             ("DWONG-MBP", "d.wong", "macos", "14.5", _ago(minutes=0), "10.0.15.4", 6),
             ("AKOW-LIN", "a.kowalski", "linux", "Fedora 40", _ago(minutes=4), "10.0.13.91", 4),
             ("BOSEI-MBP", "b.osei", "macos", "14.5", _ago(minutes=8), "10.0.16.20", 0),
+            ("JSMITH-IPHONE", "j.smith", "ios", "17.4", _ago(minutes=5), "10.0.17.15", 0),
+            ("MPATEL-PIXEL", "m.patel", "android", "14", _ago(minutes=12), "10.0.17.44", 0),
+            ("DWONG-IPAD", "d.wong", "ios", "17.3", _ago(minutes=45), "10.0.18.9", 0),
         ]
         for hostname, user, os_, ver, last, ip, count in sample_endpoints:
             if db.scalar(select(Endpoint).where(Endpoint.hostname == hostname)):

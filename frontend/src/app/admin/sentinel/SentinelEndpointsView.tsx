@@ -5,17 +5,19 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Monitor, Search, Shield, Cpu, HardDrive, Wifi, Activity,
   Terminal, RefreshCw, ChevronRight, Download, Copy, Check,
-  Play, Trash2, X, Server, ArrowUpRight, Clock,
+  Play, Trash2, X, Server, ArrowUpRight, Clock, Network, FileKey, TerminalSquare,
+  Lock, PackageSearch, Code2
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Panel, EmptyState, TableRowSkeleton } from "../components";
+import { RemoteDesktopModal } from "./RemoteDesktopModal";
 import { cn } from "@/lib/utils";
 import { sentinelFetch } from "./api";
 import type { SentinelEndpoint, FleetStats, DeviceCommand } from "./types";
 
-const OS_ICON: Record<string, string> = { windows: "🪟", macos: "🍎", linux: "🐧", darwin: "🍎" };
-const OS_LABEL: Record<string, string> = { windows: "Windows", macos: "macOS", linux: "Linux", darwin: "macOS" };
+const OS_ICON: Record<string, string> = { windows: "🪟", macos: "🍎", linux: "🐧", darwin: "🍎", ios: "📱", android: "🤖" };
+const OS_LABEL: Record<string, string> = { windows: "Windows", macos: "macOS", linux: "Linux", darwin: "macOS", ios: "iOS", android: "Android" };
 
 function relativeTime(iso: string) {
   const sec = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
@@ -65,20 +67,27 @@ function MetricCard({ icon, label, value, sub, color }: { icon: React.ReactNode;
 // DEVICE DETAIL DRAWER
 // ═══════════════════════════════════════════════════════
 function DeviceDrawer({
-  device, onClose, onCommand, onDelete,
+  device, onClose, onCommand, onDelete, onStartRdp,
 }: {
   device: SentinelEndpoint;
   onClose: () => void;
-  onCommand: (id: string, type: string) => void;
+  onCommand: (id: string, type: string, payload?: string) => void;
   onDelete: (id: string) => void;
+  onStartRdp: (device: SentinelEndpoint) => void;
 }) {
+  const [shellCmd, setShellCmd] = useState("");
+  const [quarantinePath, setQuarantinePath] = useState("");
+
   const commands = [
     { type: "run_scan", label: "Full Scan", icon: <Shield className="w-3.5 h-3.5" />, color: "emerald" },
-    { type: "collect_logs", label: "Collect Logs", icon: <Terminal className="w-3.5 h-3.5" />, color: "blue" },
+    { type: "collect_logs", label: "Collect Forensics", icon: <Terminal className="w-3.5 h-3.5" />, color: "blue" },
     { type: "restart_service", label: "Restart Agent", icon: <RefreshCw className="w-3.5 h-3.5" />, color: "amber" },
     { type: "update_now", label: "Update Agent", icon: <ArrowUpRight className="w-3.5 h-3.5" />, color: "purple" },
+    { type: "get_software_inventory", label: "Software Inventory", icon: <PackageSearch className="w-3.5 h-3.5" />, color: "indigo" },
+    { type: "lock_device", label: "Lock OS Screen", icon: <Lock className="w-3.5 h-3.5" />, color: "rose" },
   ];
 
+  const [patchScript, setPatchScript] = useState("");
   const comps = device.components ? Object.values(device.components) : [];
 
   return (
@@ -114,7 +123,9 @@ function DeviceDrawer({
               ["IP Address", device.ipAddress || "—"],
               ["MAC Address", device.macAddress || "—"],
               ["Uptime", formatUptime(device.uptimeSeconds)],
+              ["Active Window", device.activeWindow || "—"],
               ["Policy", device.policyVersion || "default"],
+              ["Trust Score", `${device.trustScore ?? 100} / 100`],
             ].map(([label, val]) => (
               <div key={label as string} className="bg-slate-50 rounded-lg p-2.5">
                 <div className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{label}</div>
@@ -180,10 +191,145 @@ function DeviceDrawer({
                 </button>
               ))}
             </div>
+
+            {/* Remote Shell */}
+            <div className="mt-4 bg-slate-900 rounded-lg p-3">
+              <div className="flex items-center gap-2 mb-2 text-[10px] font-mono text-emerald-400">
+                <TerminalSquare className="w-3 h-3" />
+                Remote Shell Execution
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={shellCmd}
+                  onChange={(e) => setShellCmd(e.target.value)}
+                  placeholder="e.g. ps aux | grep malware"
+                  className="flex-1 bg-slate-800 border border-slate-700 rounded px-2.5 py-1.5 text-[11px] font-mono text-slate-200 placeholder-slate-500 outline-none focus:border-slate-500"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && shellCmd) {
+                      onCommand(device.id, "execute", shellCmd);
+                      setShellCmd("");
+                    }
+                  }}
+                />
+                <button
+                  onClick={() => {
+                    if (shellCmd) {
+                      onCommand(device.id, "execute", shellCmd);
+                      setShellCmd("");
+                    }
+                  }}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded text-[10px] font-bold transition-colors"
+                >
+                  RUN
+                </button>
+              </div>
+            </div>
+            {/* Enterprise Wipe */}
+            <div className="mt-2 bg-slate-50 border border-slate-200 rounded-lg p-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="text-sm font-bold text-red-700">Enterprise Wipe</h4>
+                  <p className="text-[10px] text-red-600 mt-0.5">Disconnect device and destroy local agent config.</p>
+                </div>
+                <button
+                  onClick={() => {
+                    if (window.confirm("CRITICAL WARNING: This will permanently disconnect the agent from Sentinel. This action cannot be undone. Wipe device?")) {
+                      onCommand(device.id, "wipe_device");
+                    }
+                  }}
+                  className="bg-red-600 hover:bg-red-500 text-white px-3 py-1.5 rounded text-[10px] font-bold transition-colors shadow-sm"
+                >
+                  WIPE DEVICE
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-2 bg-slate-50 border border-slate-200 rounded-lg p-3">
+              <div className="flex items-center gap-2 mb-2 text-[10px] font-bold text-slate-700 uppercase">
+                <FileKey className="w-3 h-3 text-amber-500" />
+                Quarantine File
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={quarantinePath}
+                  onChange={(e) => setQuarantinePath(e.target.value)}
+                  placeholder="/path/to/malicious/file.exe"
+                  className="flex-1 bg-white border border-slate-200 rounded px-2.5 py-1.5 text-[11px] font-mono text-slate-700 placeholder-slate-400 outline-none focus:border-slate-300"
+                />
+                <button
+                  onClick={() => {
+                    if (quarantinePath) {
+                      if (window.confirm("Are you sure you want to quarantine this file? It will be encrypted and moved.")) {
+                        onCommand(device.id, "quarantine_file", quarantinePath);
+                        setQuarantinePath("");
+                      }
+                    }
+                  }}
+                  className="bg-amber-100 hover:bg-amber-200 text-amber-800 border border-amber-300 px-3 py-1.5 rounded text-[10px] font-bold transition-colors"
+                >
+                  LOCK
+                </button>
+              </div>
+            </div>
+
+            {/* Interactive RDP */}
+            <div className="mt-4 bg-indigo-50/50 border border-indigo-100 rounded-lg p-3">
+              <div className="flex items-center gap-2 mb-2 text-[10px] font-bold text-indigo-700 uppercase">
+                <Monitor className="w-3 h-3" />
+                Live Session
+              </div>
+              <p className="text-[10px] text-slate-500 mb-2">Initiate an interactive VNC-style remote desktop session over the HTTP tunnel.</p>
+              <button
+                onClick={() => onStartRdp(device)}
+                className="w-full bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded text-[10px] font-bold transition-colors"
+              >
+                CONNECT REMOTE DESKTOP
+              </button>
+            </div>
+            
+            {/* Remote Patch Deployment */}
+            <div className="mt-2 bg-slate-50 border border-slate-200 rounded-lg p-3">
+              <div className="flex items-center gap-2 mb-2 text-[10px] font-bold text-slate-700 uppercase">
+                <Code2 className="w-3 h-3 text-indigo-500" />
+                Deploy Patch / Script
+              </div>
+              <textarea
+                value={patchScript}
+                onChange={(e) => setPatchScript(e.target.value)}
+                placeholder={device.os === "windows" ? "Write PowerShell script here..." : "Write Bash script here..."}
+                className="w-full h-24 bg-white border border-slate-200 rounded px-2.5 py-1.5 text-[11px] font-mono text-slate-700 placeholder-slate-400 outline-none focus:border-slate-300 resize-none mb-2"
+              />
+              <button
+                onClick={() => {
+                  if (patchScript) {
+                    if (window.confirm("WARNING: This script will run as system/root. Proceed?")) {
+                      onCommand(device.id, "deploy_patch", patchScript);
+                      setPatchScript("");
+                    }
+                  }
+                }}
+                className="w-full bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded text-[10px] font-bold transition-colors"
+              >
+                DEPLOY SCRIPT
+              </button>
+            </div>
           </div>
 
           {/* Danger Zone */}
-          <div className="border-t border-slate-200 pt-4">
+          <div className="border-t border-slate-200 pt-4 space-y-2">
+            <button
+              onClick={() => {
+                if (window.confirm("WARNING: Isolating this host will block ALL network traffic except communication to the Sentinel dashboard. This cannot be undone remotely if the agent crashes.\n\nProceed with Network Isolation?")) {
+                  onCommand(device.id, "isolate_network");
+                }
+              }}
+              className="flex items-center justify-between px-3 py-2.5 bg-red-500 hover:bg-red-600 rounded-lg text-[11px] font-bold text-white w-full transition-all"
+            >
+              <div className="flex items-center gap-2"><Network className="w-3.5 h-3.5" /> ISOLATE HOST</div>
+              <span className="text-[9px] bg-red-600/50 px-1.5 py-0.5 rounded">Quarantine</span>
+            </button>
             <button
               onClick={() => { onDelete(device.id); onClose(); }}
               className="flex items-center gap-2 px-3 py-2 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg text-[11px] font-bold text-red-600 w-full justify-center transition-all"
@@ -212,6 +358,7 @@ export default function SentinelEndpointsView() {
   const [selectedDeviceIds, setSelectedDeviceIds] = useState<Set<string>>(new Set());
   const [policies, setPolicies] = useState<any[]>([]);
   const [copied, setCopied] = useState(false);
+  const [rdpDevice, setRdpDevice] = useState<SentinelEndpoint | null>(null);
 
   const serverUrl = typeof window !== "undefined" ? window.location.origin : "";
   const installCmd = `curl -fsSL ${serverUrl}/install.sh | SENTINEL_SERVER_URL=${serverUrl} bash`;
@@ -239,9 +386,9 @@ export default function SentinelEndpointsView() {
     return () => clearInterval(t);
   }, [load]);
 
-  const sendCommand = async (deviceId: string, type: string) => {
+  const sendCommand = async (deviceId: string, type: string, payload?: string) => {
     try {
-      await sentinelFetch(`/devices/${deviceId}/command`, { method: "POST", body: JSON.stringify({ type }) });
+      await sentinelFetch(`/devices/${deviceId}/command`, { method: "POST", body: JSON.stringify({ type, payload }) });
       toast.success(`Command "${type}" sent`);
     } catch (e) {
       toast.error((e as Error).message);
@@ -370,7 +517,7 @@ export default function SentinelEndpointsView() {
           ))}
         </div>
         <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg p-0.5">
-          {["all", "macos", "windows", "linux"].map((p) => (
+          {["all", "macos", "windows", "linux", "ios", "android"].map((p) => (
             <button key={p} onClick={() => setPlatformFilter(p)}
               className={cn("px-2.5 py-1.5 rounded-md text-[10px] font-bold transition-all",
                 platformFilter === p ? "bg-white text-slate-800 shadow-sm" : "text-slate-400 hover:text-slate-500"
@@ -432,7 +579,7 @@ export default function SentinelEndpointsView() {
                     className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                   />
                 </th>
-                {["Host", "User", "Platform", "Agent", "IP", "CPU", "MEM", "Last Seen", "Incidents", "Status", ""].map((h) => (
+                {["Host", "User", "Platform", "Agent", "IP", "CPU", "MEM", "Last Seen", "Incidents", "Trust", "Status", ""].map((h) => (
                   <th key={h} className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">{h}</th>
                 ))}
               </tr>
@@ -470,6 +617,15 @@ export default function SentinelEndpointsView() {
                   <td className="py-3 pr-3 text-[11px] font-mono text-slate-500">{relativeTime(d.lastSeen)}</td>
                   <td className="py-3 pr-3 text-[11px] font-mono text-slate-600 tabular-nums">{d.incidentCount}</td>
                   <td className="py-3 pr-3">
+                    <span className={cn("text-[11px] font-bold px-1.5 py-0.5 rounded",
+                      (d.trustScore ?? 100) >= 80 ? "bg-emerald-100 text-emerald-700" :
+                      (d.trustScore ?? 100) >= 50 ? "bg-amber-100 text-amber-700" :
+                      "bg-red-100 text-red-700"
+                    )}>
+                      {d.trustScore ?? 100}
+                    </span>
+                  </td>
+                  <td className="py-3 pr-3">
                     <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">
                       <span className={cn("w-1.5 h-1.5 rounded-full",
                         d.status === "online" ? "bg-emerald-500" :
@@ -495,6 +651,19 @@ export default function SentinelEndpointsView() {
             onClose={() => setSelectedDevice(null)}
             onCommand={sendCommand}
             onDelete={deleteDevice}
+            onStartRdp={(device) => setRdpDevice(device)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Remote Desktop Modal */}
+      <AnimatePresence>
+        {rdpDevice && (
+          <RemoteDesktopModal
+            deviceId={rdpDevice.id}
+            hostname={rdpDevice.hostname}
+            onClose={() => setRdpDevice(null)}
+            onCommand={sendCommand}
           />
         )}
       </AnimatePresence>

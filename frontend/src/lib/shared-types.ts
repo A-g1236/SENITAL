@@ -13,7 +13,9 @@ export type ViewName =
   | "sentinel-incidents"
   | "sentinel-endpoints"
   | "sentinel-policies"
-  | "sentinel-forensics";
+  | "sentinel-forensics"
+  | "sentinel-reports"
+  | "threat-intel";
 
 // ── Multi-Tenant IDAM ──
 export interface Organization {

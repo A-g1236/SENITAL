@@ -7,7 +7,7 @@ from sqlalchemy import select, desc
 
 from ..auth import require_agent_key, require_session
 from ..models.db import get_session
-from ..models.entities import Endpoint, Incident
+from ..models.entities import Endpoint, Incident, DeviceCommand
 from ..services import audit
 
 bp = Blueprint("incidents", __name__)
@@ -88,6 +88,33 @@ def create_incident():
 
     ep.last_seen = timestamp
     ep.incident_count = (ep.incident_count or 0) + 1
+    
+    # Dynamic Zero Trust Score & Auto-Quarantine
+    if incident.risk_score > 0:
+        reduction = max(1, min(incident.risk_score // 10, 20))
+        ep.trust_score = max(0, ep.trust_score - reduction)
+        
+        if ep.trust_score < 50:
+            stmt_cmd = select(DeviceCommand).where(
+                DeviceCommand.device_id == ep.id,
+                DeviceCommand.command_type == "isolate_network",
+                DeviceCommand.status.in_(["pending", "sent"])
+            )
+            existing_iso = db.scalar(stmt_cmd)
+            if not existing_iso:
+                auto_cmd = DeviceCommand(
+                    device_id=ep.id,
+                    command_type="isolate_network",
+                    issued_by="System (Auto-Quarantine)",
+                    tenant_id=g.tenant_id
+                )
+                db.add(auto_cmd)
+                audit.record(
+                    "autonomous.quarantine", 
+                    target_type="endpoint", 
+                    target_id=ep.id, 
+                    detail={"reason": f"Trust score fell to {ep.trust_score}"}
+                )
 
     db.commit()
     audit.record(
