@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { Shield, ArrowRight, Lock, Loader2, Globe, Building2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { invoke } from "@tauri-apps/api/core";
+
 
 export function TenantPrompt({ onComplete }: { onComplete: (orgId: string) => void }) {
   const [orgId, setOrgId] = useState("");
@@ -19,8 +19,9 @@ export function TenantPrompt({ onComplete }: { onComplete: (orgId: string) => vo
 
     try {
       // @ts-ignore
-      if (window.__TAURI__) {
+      if (typeof window !== 'undefined' && window.__TAURI__) {
         console.log("Initializing tenant sidecar for:", orgId);
+        const { invoke } = await import("@tauri-apps/api/core");
         await invoke("init_tenant", { orgId: orgId.trim() });
       }
       

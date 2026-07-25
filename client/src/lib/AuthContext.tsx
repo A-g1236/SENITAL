@@ -4,7 +4,17 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { useRouter, usePathname } from "next/navigation";
 import { secureFetch } from "./api";
 import { TenantPrompt } from "@/components/setup/TenantPrompt";
-import { invoke } from "@tauri-apps/api/core";
+// Safe dynamic Tauri invoke check
+const safeTauriInvoke = async (cmd: string, args?: any) => {
+  if (typeof window !== 'undefined' && (window as any).__TAURI__) {
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      return await invoke(cmd, args);
+    } catch (e) {
+      console.warn("Tauri invoke failed:", e);
+    }
+  }
+};
 
 export interface AuthSession {
   email: string;
@@ -48,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       } else {
         // Auto-init sidecar if it's not already running
-        invoke("init_tenant", { org_id: savedOrgId }).catch(console.error);
+        safeTauriInvoke("init_tenant", { org_id: savedOrgId });
       }
     }
     
