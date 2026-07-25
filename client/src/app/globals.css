@@ -5,8 +5,7 @@
    This repo previously ignored *.tsx, so explicitly source app/components/lib
    to keep the Sentinel console and sign-in utilities generated. */
 @source "./**/*.{ts,tsx}";
-@source "../components/**/*.{ts,tsx}";
-@source "../lib/**/*.{ts,tsx}";
+@source "../**/*.{ts,tsx}";
 
 @custom-variant dark (&:is(.dark *));
 
