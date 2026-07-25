@@ -1,59 +1,25 @@
-# Merged stack — single Next.js console + two backends.
+# SENITAL Decoupled Stack
 #
-#   AI-DLP backend  : 8000   (chat / proxy / redaction)
-#   Sentinel backend: 8001   (endpoint DLP — incidents, agents, forensics)
-#   Frontend        : 3000   (rewrites /api/sentinel/* to :8001, rest to :8000)
+#   server:  FastAPI Unified Backend (:8000)
+#   client:  Next.js Standalone Frontend (:3000)
 
 services:
-  db:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_USER: sentinel
-      POSTGRES_PASSWORD: sentinel
-      POSTGRES_DB: sentinel
-    ports:
-      - "5432:5432"
-    volumes:
-      - sentinel_pg:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sentinel"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-  sentinel-backend:
-    build: ./backend
-    depends_on:
-      db:
-        condition: service_healthy
-    environment:
-      SENTINEL_DATABASE_URL: postgresql+psycopg2://sentinel:sentinel@db:5432/sentinel
-      SENTINEL_SECRET_KEY: ${SENTINEL_SECRET_KEY:-dev-secret-change-me}
-      SENTINEL_AGENT_API_KEY: ${SENTINEL_AGENT_API_KEY:-sk_sentinel_demo}
-      SENTINEL_CORS_ORIGINS: http://localhost:3000
-      SENTINEL_PORT: "8001"
-    ports:
-      - "8001:8001"
-    command: >
-      sh -c "python seed.py &&
-             gunicorn -w 4 -b 0.0.0.0:8001 --access-logfile - 'app:create_app()'"
-
-  aidlp-backend:
-    build: ./ai-dlp-backend
+  server:
+    build: ./server
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: ${AIDLP_DATABASE_URL:-}
+      ENVIRONMENT: production
+      PORT: 8000
+      ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      DATABASE_URL: sqlite:///./sentinel_aidlp.db
+      JWT_SECRET: super-secret-jwt-key-change-this-in-production-2026!
 
-  frontend:
-    build: ./frontend
+  client:
+    build: ./client
     depends_on:
-      - aidlp-backend
-      - sentinel-backend
-    environment:
-      BACKEND_URL: http://aidlp-backend:8000
+      - server
     ports:
-      - "3000:3000"
-
-volumes:
-  sentinel_pg:
+      - "3000:80"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
