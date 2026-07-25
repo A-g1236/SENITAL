@@ -6,7 +6,7 @@ class Settings(BaseSettings):
     PORT: int = int(os.getenv("PORT", os.getenv("SENTINEL_PORT", "8000")))
     HOST: str = os.getenv("HOST", "0.0.0.0")
     
-    ALLOWED_ORIGINS: str = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
+    ALLOWED_ORIGINS: str = os.getenv("ALLOWED_ORIGINS", "*")
     
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./sentinel_aidlp.db")
     
