@@ -1,0 +1,5726 @@
+Project Name: Sentinel Enterprise Endpoint Protection Platform (SEPP)
+
+Objective: Build a production-grade, enterprise-class endpoint security system with comprehensive device monitoring, threat detection, policy enforcement, and centralized administrative dashboard. The system must achieve institutional-grade security standards comparable to CrowdStrike Falcon, Microsoft Defender for Endpoint, and Cisco Secure Client.
+
+Scope: Complete implementation of:
+
+    Endpoint client application for Windows, macOS, Linux with kernel-level monitoring
+    Centralized administrative dashboard with real-time visibility
+    Integration framework for third-party systems
+    Enterprise deployment and management infrastructure
+
+Standards:
+
+    SOC2 Type II compliance
+    NIST Cybersecurity Framework alignment
+    ISO 27001 compliance
+    Enterprise-grade security standards
+
+Timeline: 16 weeks complete delivery
+
+Success Criteria: Production-ready, customer-facing software suitable for Fortune 500 deployment
+PART 1: DETAILED TECHNICAL SPECIFICATION FOR CLAUDE
+SECTION 1.1: ENDPOINT CLIENT - COMPLETE SPECIFICATION
+1.1.1 Core Architecture Requirements
+
+Rust
+
+// Primary Language: Rust 1.75+
+// This specification expects a comprehensive Rust-based client
+
+// CORE CLIENT ARCHITECTURE
+pub mod sentinel_client {
+    // Module structure for organization
+    pub mod core;              // Core engine
+    pub mod monitors;          // Monitoring subsystems
+    pub mod integrations;      // Integration handlers
+    pub mod security;          // Security operations
+    pub mod communication;     // Server communication
+    pub mod storage;           // Local storage
+    pub mod system_integration; // OS-level integration
+    pub mod policies;          // Policy engine
+    pub mod ui;                // User interface/tray
+    pub mod logger;            // Logging system
+}
+
+// MINIMUM REQUIREMENTS:
+// - Executable size: < 100MB (including dependencies)
+// - Memory usage: < 150MB at idle
+// - CPU usage: < 1% when idle, < 5% when active
+// - Startup time: < 5 seconds
+// - Background operation: Silent, no UI unless necessary
+// - Privilege elevation: Automatic on install, maintained via service
+// - Update mechanism: Automatic with rollback capability
+// - Offline operation: 72 hours maximum
+// - Persistence: Survives restart, hibernation, account switch
+
+1.1.2 Endpoint Client - Complete Module Specification
+A. Core Client Module
+
+Rust
+
+// src/core/mod.rs - Main client coordinator
+// This is the heart of the endpoint security system
+
+use tokio::sync::RwLock;
+use std::sync::Arc;
+use chrono::{DateTime, Utc};
+use serde::{Serialize, Deserialize};
+
+/// Main Sentinel client struct coordinating all subsystems
+pub struct SentinelClient {
+    /// Unique device identifier
+    pub device_id: String,
+    
+    /// Client configuration
+    pub config: Arc<RwLock<ClientConfig>>,
+    
+    /// Connection status to server
+    pub status: Arc<RwLock<ConnectionStatus>>,
+    
+    /// Policy engine
+    pub policy_engine: Arc<PolicyEngine>,
+    
+    /// All monitoring subsystems
+    pub monitors: Arc<MonitoringSubsystems>,
+    
+    /// Communication manager
+    pub communication: Arc<CommunicationManager>,
+    
+    /// Local storage
+    pub storage: Arc<LocalStorage>,
+    
+    /// Security operations
+    pub security: Arc<SecurityOperations>,
+    
+    /// System integration
+    pub system_integration: Arc<SystemIntegration>,
+    
+    /// Client logger
+    pub logger: Arc<ClientLogger>,
+    
+    /// Performance metrics
+    pub metrics: Arc<RwLock<ClientMetrics>>,
+    
+    /// Health status
+    pub health: Arc<RwLock<HealthStatus>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClientConfig {
+    /// Server URL for API communication
+    pub server_url: String,
+    
+    /// Organization ID
+    pub organization_id: String,
+    
+    /// Device-specific API key
+    pub api_key: String,
+    
+    /// Policy version currently applied
+    pub policy_version: String,
+    
+    /// Heartbeat interval (seconds)
+    pub heartbeat_interval: u64,
+    
+    /// Data collection settings
+    pub data_collection: DataCollectionSettings,
+    
+    /// Security settings
+    pub security_settings: SecuritySettings,
+    
+    /// Feature toggles
+    pub features: FeatureFlags,
+    
+    /// Proxy settings (if applicable)
+    pub proxy_settings: Option<ProxySettings>,
+    
+    /// Local storage settings
+    pub storage_settings: StorageSettings,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum ConnectionStatus {
+    Connected,
+    Connecting,
+    Disconnected,
+    ReconnectingWithBackoff { retry_count: u32, next_retry: DateTime<Utc> },
+    Error { message: String, recovery_time: Option<DateTime<Utc>> },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClientMetrics {
+    /// Total incidents detected
+    pub incidents_detected: u64,
+    
+    /// Incidents blocked
+    pub incidents_blocked: u64,
+    
+    /// Policy violations detected
+    pub policy_violations: u64,
+    
+    /// Network requests blocked
+    pub network_blocks: u64,
+    
+    /// System resource metrics
+    pub cpu_usage: f32,
+    pub memory_usage: f32,
+    pub disk_usage: f32,
+    
+    /// Network metrics
+    pub network_bytes_sent: u64,
+    pub network_bytes_received: u64,
+    
+    /// Uptime tracking
+    pub client_uptime_seconds: u64,
+    pub last_restart: DateTime<Utc>,
+    
+    /// Server communication metrics
+    pub successful_heartbeats: u64,
+    pub failed_heartbeats: u64,
+    pub last_heartbeat: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HealthStatus {
+    pub overall: HealthLevel,
+    pub components: std::collections::HashMap<String, ComponentHealth>,
+    pub last_check: DateTime<Utc>,
+    pub warnings: Vec<HealthWarning>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum HealthLevel {
+    Healthy,
+    Degraded,
+    Critical,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ComponentHealth {
+    pub name: String,
+    pub status: HealthLevel,
+    pub last_check: DateTime<Utc>,
+    pub message: Option<String>,
+}
+
+impl SentinelClient {
+    /// Initialize and start the Sentinel client
+    pub async fn new(config_path: &str) -> Result<Arc<Self>, ClientError> {
+        // Load configuration
+        let config = ClientConfig::load_from_file(config_path)
+            .await
+            .map_err(|e| ClientError::ConfigurationError(e.to_string()))?;
+        
+        // Generate device ID if not exists
+        let device_id = Self::get_or_create_device_id().await?;
+        
+        // Initialize logger
+        let logger = Arc::new(ClientLogger::new(&config)?);
+        
+        logger.info("Initializing Sentinel Client", &[
+            ("device_id", &device_id),
+            ("organization_id", &config.organization_id),
+        ]);
+        
+        // Initialize subsystems
+        let storage = Arc::new(LocalStorage::new(&config).await?);
+        let communication = Arc::new(CommunicationManager::new(&config, logger.clone()).await?);
+        let security = Arc::new(SecurityOperations::new()?);
+        let policy_engine = Arc::new(PolicyEngine::new(logger.clone())?);
+        let monitors = Arc::new(MonitoringSubsystems::new(logger.clone()).await?);
+        let system_integration = Arc::new(SystemIntegration::new()?);
+        
+        let client = Arc::new(SentinelClient {
+            device_id: device_id.clone(),
+            config: Arc::new(RwLock::new(config)),
+            status: Arc::new(RwLock::new(ConnectionStatus::Connecting)),
+            policy_engine,
+            monitors,
+            communication,
+            storage,
+            security,
+            system_integration,
+            logger,
+            metrics: Arc::new(RwLock::new(ClientMetrics::default())),
+            health: Arc::new(RwLock::new(HealthStatus::default())),
+        });
+        
+        Ok(client)
+    }
+    
+    /// Start all monitoring and communication subsystems
+    pub async fn start(&self) -> Result<(), ClientError> {
+        self.logger.info("Starting Sentinel Client", &[]);
+        
+        // Start subsystems
+        self.monitors.start().await?;
+        self.communication.start().await?;
+        
+        // Load initial policies
+        self.sync_policies().await?;
+        
+        // Start background tasks
+        self.spawn_heartbeat_task();
+        self.spawn_health_check_task();
+        self.spawn_metrics_collection_task();
+        self.spawn_policy_sync_task();
+        
+        // Verify system integration
+        self.system_integration.verify().await?;
+        
+        self.logger.info("Sentinel Client started successfully", &[]);
+        Ok(())
+    }
+    
+    /// Graceful shutdown of all subsystems
+    pub async fn shutdown(&self) -> Result<(), ClientError> {
+        self.logger.info("Shutting down Sentinel Client", &[]);
+        
+        // Stop monitors
+        self.monitors.stop().await?;
+        
+        // Close communication
+        self.communication.close().await?;
+        
+        // Flush logs
+        self.logger.flush().await?;
+        
+        self.logger.info("Sentinel Client shutdown complete", &[]);
+        Ok(())
+    }
+    
+    /// Main heartbeat loop
+    fn spawn_heartbeat_task(&self) {
+        let client = self.clone();
+        tokio::spawn(async move {
+            loop {
+                match client.send_heartbeat().await {
+                    Ok(_) => {
+                        let mut metrics = client.metrics.write().await;
+                        metrics.successful_heartbeats += 1;
+                        metrics.last_heartbeat = Some(Utc::now());
+                    }
+                    Err(e) => {
+                        let mut metrics = client.metrics.write().await;
+                        metrics.failed_heartbeats += 1;
+                        client.logger.error(&format!("Heartbeat failed: {}", e), &[]);
+                    }
+                }
+                
+                let interval = client.config.read().await.heartbeat_interval;
+                tokio::time::sleep(tokio::time::Duration::from_secs(interval)).await;
+            }
+        });
+    }
+    
+    /// Collect and send heartbeat to server
+    async fn send_heartbeat(&self) -> Result<(), ClientError> {
+        let metrics = self.metrics.read().await.clone();
+        let health = self.health.read().await.clone();
+        
+        let heartbeat = HeartbeatMessage {
+            device_id: self.device_id.clone(),
+            timestamp: Utc::now(),
+            status: self.status.read().await.clone(),
+            metrics,
+            health,
+            policy_version: self.config.read().await.policy_version.clone(),
+        };
+        
+        self.communication.send_heartbeat(heartbeat).await?;
+        Ok(())
+    }
+    
+    /// Health check background task
+    fn spawn_health_check_task(&self) {
+        let client = self.clone();
+        tokio::spawn(async move {
+            loop {
+                if let Ok(health) = client.perform_health_check().await {
+                    *client.health.write().await = health;
+                }
+                tokio::time::sleep(tokio::time::Duration::from_secs(60)).await;
+            }
+        });
+    }
+    
+    /// Perform comprehensive health check
+    async fn perform_health_check(&self) -> Result<HealthStatus, ClientError> {
+        let mut components = std::collections::HashMap::new();
+        let mut overall = HealthLevel::Healthy;
+        let mut warnings = Vec::new();
+        
+        // Check each subsystem
+        if let Ok(status) = self.monitors.health_check().await {
+            if status != HealthLevel::Healthy {
+                overall = HealthLevel::Degraded;
+            }
+            components.insert("monitors".to_string(), ComponentHealth {
+                name: "Monitoring System".to_string(),
+                status,
+                last_check: Utc::now(),
+                message: None,
+            });
+        }
+        
+        if let Ok(status) = self.communication.health_check().await {
+            if status != HealthLevel::Healthy {
+                overall = HealthLevel::Degraded;
+            }
+            components.insert("communication".to_string(), ComponentHealth {
+                name: "Communication Manager".to_string(),
+                status,
+                last_check: Utc::now(),
+                message: None,
+            });
+        }
+        
+        // Check disk space
+        if let Ok(disk_usage) = self.storage.check_disk_space().await {
+            if disk_usage > 95.0 {
+                overall = HealthLevel::Critical;
+                warnings.push(HealthWarning {
+                    level: HealthLevel::Critical,
+                    message: format!("Critical disk space: {}%", disk_usage),
+                });
+            }
+        }
+        
+        Ok(HealthStatus {
+            overall,
+            components,
+            last_check: Utc::now(),
+            warnings,
+        })
+    }
+    
+    /// Metrics collection background task
+    fn spawn_metrics_collection_task(&self) {
+        let client = self.clone();
+        tokio::spawn(async move {
+            loop {
+                if let Ok((cpu, mem, disk)) = client.collect_system_metrics().await {
+                    let mut metrics = client.metrics.write().await;
+                    metrics.cpu_usage = cpu;
+                    metrics.memory_usage = mem;
+                    metrics.disk_usage = disk;
+                }
+                tokio::time::sleep(tokio::time::Duration::from_secs(30)).await;
+            }
+        });
+    }
+    
+    /// Policy synchronization background task
+    fn spawn_policy_sync_task(&self) {
+        let client = self.clone();
+        tokio::spawn(async move {
+            loop {
+                if let Err(e) = client.sync_policies().await {
+                    client.logger.warn(&format!("Policy sync failed: {}", e), &[]);
+                }
+                // Sync every 15 minutes
+                tokio::time::sleep(tokio::time::Duration::from_secs(900)).await;
+            }
+        });
+    }
+    
+    /// Fetch and apply new policies from server
+    async fn sync_policies(&self) -> Result<(), ClientError> {
+        let policies = self.communication.fetch_policies().await?;
+        self.policy_engine.apply_policies(policies).await?;
+        Ok(())
+    }
+    
+    /// Collect system metrics (CPU, memory, disk)
+    async fn collect_system_metrics(&self) -> Result<(f32, f32, f32), ClientError> {
+        // Implementation using system libraries
+        // This would use platform-specific APIs
+        Ok((0.0, 0.0, 0.0)) // Placeholder
+    }
+    
+    /// Get or create unique device ID
+    async fn get_or_create_device_id() -> Result<String, ClientError> {
+        // Check if device ID exists in secure storage
+        // If not, generate and store
+        Ok(uuid::Uuid::new_v4().to_string())
+    }
+}
+
+// Error types for client operations
+#[derive(Debug)]
+pub enum ClientError {
+    ConfigurationError(String),
+    CommunicationError(String),
+    SecurityError(String),
+    StorageError(String),
+    SystemIntegrationError(String),
+    PolicyError(String),
+    MonitoringError(String),
+}
+
+impl std::fmt::Display for ClientError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            ClientError::ConfigurationError(msg) => write!(f, "Config Error: {}", msg),
+            ClientError::CommunicationError(msg) => write!(f, "Communication Error: {}", msg),
+            ClientError::SecurityError(msg) => write!(f, "Security Error: {}", msg),
+            ClientError::StorageError(msg) => write!(f, "Storage Error: {}", msg),
+            ClientError::SystemIntegrationError(msg) => write!(f, "System Integration Error: {}", msg),
+            ClientError::PolicyError(msg) => write!(f, "Policy Error: {}", msg),
+            ClientError::MonitoringError(msg) => write!(f, "Monitoring Error: {}", msg),
+        }
+    }
+}
+
+impl std::error::Error for ClientError {}
+
+B. Monitoring Subsystems Module
+
+Rust
+
+// src/monitors/mod.rs - Comprehensive system monitoring
+
+pub mod process_monitor;
+pub mod network_monitor;
+pub mod file_monitor;
+pub mod registry_monitor;
+pub mod clipboard_monitor;
+pub mod screen_monitor;
+pub mod usb_monitor;
+
+use std::sync::Arc;
+use tokio::sync::RwLock;
+use chrono::{DateTime, Utc};
+use serde::{Serialize, Deserialize};
+
+/// Central monitoring coordinator
+pub struct MonitoringSubsystems {
+    pub process_monitor: Arc<ProcessMonitor>,
+    pub network_monitor: Arc<NetworkMonitor>,
+    pub file_monitor: Arc<FileMonitor>,
+    pub registry_monitor: Option<Arc<RegistryMonitor>>, // Windows only
+    pub clipboard_monitor: Arc<ClipboardMonitor>,
+    pub screen_monitor: Arc<ScreenMonitor>,
+    pub usb_monitor: Arc<USBMonitor>,
+    logger: Arc<ClientLogger>,
+}
+
+impl MonitoringSubsystems {
+    /// Initialize all monitoring subsystems
+    pub async fn new(logger: Arc<ClientLogger>) -> Result<Self, ClientError> {
+        Ok(MonitoringSubsystems {
+            process_monitor: Arc::new(ProcessMonitor::new(logger.clone()).await?),
+            network_monitor: Arc::new(NetworkMonitor::new(logger.clone()).await?),
+            file_monitor: Arc::new(FileMonitor::new(logger.clone()).await?),
+            registry_monitor: #[cfg(target_os = "windows")] {
+                Some(Arc::new(RegistryMonitor::new(logger.clone()).await?))
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                None
+            },
+            clipboard_monitor: Arc::new(ClipboardMonitor::new(logger.clone()).await?),
+            screen_monitor: Arc::new(ScreenMonitor::new(logger.clone()).await?),
+            usb_monitor: Arc::new(USBMonitor::new(logger.clone()).await?),
+            logger,
+        })
+    }
+    
+    /// Start all monitoring
+    pub async fn start(&self) -> Result<(), ClientError> {
+        self.process_monitor.start().await?;
+        self.network_monitor.start().await?;
+        self.file_monitor.start().await?;
+        if let Some(rm) = &self.registry_monitor {
+            rm.start().await?;
+        }
+        self.clipboard_monitor.start().await?;
+        self.screen_monitor.start().await?;
+        self.usb_monitor.start().await?;
+        Ok(())
+    }
+    
+    /// Stop all monitoring
+    pub async fn stop(&self) -> Result<(), ClientError> {
+        self.process_monitor.stop().await?;
+        self.network_monitor.stop().await?;
+        self.file_monitor.stop().await?;
+        if let Some(rm) = &self.registry_monitor {
+            rm.stop().await?;
+        }
+        self.clipboard_monitor.stop().await?;
+        self.screen_monitor.stop().await?;
+        self.usb_monitor.stop().await?;
+        Ok(())
+    }
+    
+    /// Get health status of monitoring subsystems
+    pub async fn health_check(&self) -> Result<HealthLevel, ClientError> {
+        let mut health = HealthLevel::Healthy;
+        
+        // Check each subsystem
+        // If any is degraded, overall is degraded
+        // If any is critical, overall is critical
+        
+        Ok(health)
+    }
+}
+
+/// Process monitoring system
+pub struct ProcessMonitor {
+    running: Arc<RwLock<bool>>,
+    processes: Arc<RwLock<Vec<ProcessInfo>>>,
+    logger: Arc<ClientLogger>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProcessInfo {
+    pub pid: u32,
+    pub name: String,
+    pub path: String,
+    pub user: String,
+    pub created_at: DateTime<Utc>,
+    pub parent_pid: Option<u32>,
+    pub command_line: String,
+    pub hash: String,
+    pub digital_signature: Option<DigitalSignature>,
+    pub threat_level: ThreatLevel,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DigitalSignature {
+    pub issuer: String,
+    pub subject: String,
+    pub thumbprint: String,
+    pub valid: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum ThreatLevel {
+    Clean,
+    Suspicious,
+    Malicious,
+}
+
+impl ProcessMonitor {
+    pub async fn new(logger: Arc<ClientLogger>) -> Result<Self, ClientError> {
+        Ok(ProcessMonitor {
+            running: Arc::new(RwLock::new(false)),
+            processes: Arc::new(RwLock::new(Vec::new())),
+            logger,
+        })
+    }
+    
+    pub async fn start(&self) -> Result<(), ClientError> {
+        *self.running.write().await = true;
+        self.spawn_monitoring_loop();
+        Ok(())
+    }
+    
+    pub async fn stop(&self) -> Result<(), ClientError> {
+        *self.running.write().await = false;
+        Ok(())
+    }
+    
+    fn spawn_monitoring_loop(&self) {
+        let running = self.running.clone();
+        let processes = self.processes.clone();
+        let logger = self.logger.clone();
+        
+        tokio::spawn(async move {
+            while *running.read().await {
+                if let Ok(current_processes) = Self::enumerate_processes().await {
+                    let mut procs = processes.write().await;
+                    
+                    // Detect new processes
+                    for new_proc in &current_processes {
+                        if !procs.iter().any(|p| p.pid == new_proc.pid) {
+                            logger.debug(&format!("New process: {}", new_proc.name), &[
+                                ("pid", &new_proc.pid.to_string()),
+                            ]);
+                            // Analyze for threats
+                        }
+                    }
+                    
+                    // Detect terminated processes
+                    procs.retain(|p| current_processes.iter().any(|cp| cp.pid == p.pid));
+                    
+                    *procs = current_processes;
+                }
+                
+                tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
+            }
+        });
+    }
+    
+    async fn enumerate_processes() -> Result<Vec<ProcessInfo>, ClientError> {
+        // Platform-specific implementation
+        // Windows: WMI or TOOLHELP32 API
+        // macOS: sysctl, libproc
+        // Linux: /proc filesystem
+        Ok(Vec::new())
+    }
+    
+    /// Check if process is blocked by policy
+    pub async fn is_process_allowed(&self, process: &ProcessInfo) -> Result<bool, ClientError> {
+        // Check against policy blacklist/whitelist
+        Ok(true)
+    }
+    
+    /// Get all running processes
+    pub async fn get_processes(&self) -> Result<Vec<ProcessInfo>, ClientError> {
+        Ok(self.processes.read().await.clone())
+    }
+    
+    /// Get process by PID
+    pub async fn get_process(&self, pid: u32) -> Result<Option<ProcessInfo>, ClientError> {
+        Ok(self.processes.read().await.iter().find(|p| p.pid == pid).cloned())
+    }
+}
+
+/// Network monitoring system
+pub struct NetworkMonitor {
+    running: Arc<RwLock<bool>>,
+    connections: Arc<RwLock<Vec<NetworkConnection>>>,
+    blocked_ips: Arc<RwLock<Vec<IpBlockRule>>>,
+    logger: Arc<ClientLogger>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NetworkConnection {
+    pub id: String,
+    pub local_ip: String,
+    pub local_port: u16,
+    pub remote_ip: String,
+    pub remote_port: u16,
+    pub protocol: String,
+    pub application: String,
+    pub pid: u32,
+    pub state: ConnectionState,
+    pub created_at: DateTime<Utc>,
+    pub bytes_sent: u64,
+    pub bytes_received: u64,
+    pub threat_level: ThreatLevel,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum ConnectionState {
+    Established,
+    Listening,
+    Closed,
+    TimeWait,
+    SynSent,
+    SynRecv,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpBlockRule {
+    pub ip_address: String,
+    pub reason: String,
+    pub created_at: DateTime<Utc>,
+    pub expires_at: Option<DateTime<Utc>>,
+}
+
+impl NetworkMonitor {
+    pub async fn new(logger: Arc<ClientLogger>) -> Result<Self, ClientError> {
+        Ok(NetworkMonitor {
+            running: Arc::new(RwLock::new(false)),
+            connections: Arc::new(RwLock::new(Vec::new())),
+            blocked_ips: Arc::new(RwLock::new(Vec::new())),
+            logger,
+        })
+    }
+    
+    pub async fn start(&self) -> Result<(), ClientError> {
+        *self.running.write().await = true;
+        self.spawn_monitoring_loop();
+        self.spawn_dns_filter_loop();
+        Ok(())
+    }
+    
+    pub async fn stop(&self) -> Result<(), ClientError> {
+        *self.running.write().await = false;
+        Ok(())
+    }
+    
+    fn spawn_monitoring_loop(&self) {
+        let running = self.running.clone();
+        let connections = self.connections.clone();
+        let logger = self.logger.clone();
+        
+        tokio::spawn(async move {
+            while *running.read().await {
+                if let Ok(current_conns) = Self::enumerate_connections().await {
+                    let mut conns = connections.write().await;
+                    *conns = current_conns;
+                }
+                tokio::time::sleep(tokio::time::Duration::from_secs(10)).await;
+            }
+        });
+    }
+    
+    fn spawn_dns_filter_loop(&self) {
+        let running = self.running.clone();
+        let blocked_ips = self.blocked_ips.clone();
+        
+        tokio::spawn(async move {
+            while *running.read().await {
+                // Perform DNS filtering
+                // Block malicious domains
+                // Intercept DNS queries
+                tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
+            }
+        });
+    }
+    
+    async fn enumerate_connections() -> Result<Vec<NetworkConnection>, ClientError> {
+        // Platform-specific implementation
+        // Windows: GetTcpTable, GetUdpTable
+        // macOS: netstat
+        // Linux: /proc/net/tcp, /proc/net/udp
+        Ok(Vec::new())
+    }
+    
+    pub async fn block_ip(&self, ip: String, reason: String) -> Result<(), ClientError> {
+        let mut blocked = self.blocked_ips.write().await;
+        blocked.push(IpBlockRule {
+            ip_address: ip,
+            reason,
+            created_at: Utc::now(),
+            expires_at: None,
+        });
+        Ok(())
+    }
+    
+    pub async fn unblock_ip(&self, ip: &str) -> Result<(), ClientError> {
+        let mut blocked = self.blocked_ips.write().await;
+        blocked.retain(|r| r.ip_address != ip);
+        Ok(())
+    }
+    
+    pub async fn get_connections(&self) -> Result<Vec<NetworkConnection>, ClientError> {
+        Ok(self.connections.read().await.clone())
+    }
+}
+
+// Continue with FileMonitor, ClipboardMonitor, ScreenMonitor, USBMonitor, etc.
+// Each follows similar pattern with platform-specific implementation
+
+C. Security & Policy Engine Module
+
+Rust
+
+// src/policies/mod.rs - Policy engine and enforcement
+
+use std::sync::Arc;
+use tokio::sync::RwLock;
+use serde::{Serialize, Deserialize};
+
+/// Central policy engine
+pub struct PolicyEngine {
+    pub policies: Arc<RwLock<Vec<SecurityPolicy>>>,
+    pub rules: Arc<RwLock<Vec<EnforcementRule>>>,
+    logger: Arc<ClientLogger>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SecurityPolicy {
+    pub id: String,
+    pub version: u32,
+    pub name: String,
+    pub description: String,
+    pub enabled: bool,
+    pub priority: u32,
+    pub scope: PolicyScope,
+    pub settings: PolicySettings,
+    pub rules: Vec<EnforcementRule>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PolicyScope {
+    pub applies_to_users: Vec<String>,
+    pub applies_to_groups: Vec<String>,
+    pub applies_to_locations: Vec<String>,
+    pub time_based: Option<TimeBasedScope>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimeBasedScope {
+    pub enabled: bool,
+    pub start_hour: u32,
+    pub end_hour: u32,
+    pub days: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PolicySettings {
+    pub dns_filtering: DnsFilteringPolicy,
+    pub network_control: NetworkControlPolicy,
+    pub process_control: ProcessControlPolicy,
+    pub file_control: FileControlPolicy,
+    pub data_protection: DataProtectionPolicy,
+    pub usb_control: USBControlPolicy,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DnsFilteringPolicy {
+    pub enabled: bool,
+    pub block_categories: Vec<String>,
+    pub allow_categories: Vec<String>,
+    pub custom_block_list: Vec<String>,
+    pub custom_allow_list: Vec<String>,
+    pub safe_search_enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NetworkControlPolicy {
+    pub enabled: bool,
+    pub firewall_enabled: bool,
+    pub block_c2_servers: bool,
+    pub block_tor_traffic: bool,
+    pub block_vpn: bool,
+    pub allow_vpn_list: Vec<String>,
+    pub bandwidth_limits: Option<BandwidthLimits>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BandwidthLimits {
+    pub max_upload_kbps: Option<u32>,
+    pub max_download_kbps: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProcessControlPolicy {
+    pub enabled: bool,
+    pub block_processes: Vec<ProcessBlockRule>,
+    pub allow_processes: Vec<String>,
+    pub restrict_versions: bool,
+    pub kill_on_violation: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProcessBlockRule {
+    pub name: String,
+    pub reason: String,
+    pub severity: RuleSeverity,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum RuleSeverity {
+    Block,
+    Alert,
+    QuarantineAndBlock,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileControlPolicy {
+    pub enabled: bool,
+    pub monitor_sensitive_files: bool,
+    pub block_suspicious_extensions: Vec<String>,
+    pub monitor_downloads: bool,
+    pub scan_for_malware: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DataProtectionPolicy {
+    pub enabled: bool,
+    pub clipboard_monitoring: bool,
+    pub screen_capture_prevention: bool,
+    pub print_restrictions: PrintRestrictions,
+    pub usb_restrictions: USBRestrictions,
+    pub cloud_sync_restrictions: CloudSyncRestrictions,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PrintRestrictions {
+    pub enabled: bool,
+    pub require_approval: bool,
+    pub allowed_printers: Vec<String>,
+    pub watermark_enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct USBRestrictions {
+    pub enabled: bool,
+    pub block_all: bool,
+    pub allow_list: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CloudSyncRestrictions {
+    pub enabled: bool,
+    pub blocked_services: Vec<String>,
+    pub allow_list: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct USBControlPolicy {
+    pub enabled: bool,
+    pub mode: USBMode,
+    pub allowed_devices: Vec<String>,
+    pub require_encryption: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum USBMode {
+    AllowAll,
+    BlockAll,
+    BlockUnknown,
+    RequireApproval,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EnforcementRule {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub enabled: bool,
+    pub condition: RuleCondition,
+    pub action: RuleAction,
+    pub severity: RuleSeverity,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum RuleCondition {
+    ProcessExecution { executable: String },
+    FileAccess { path: String },
+    NetworkConnection { target_ip: String },
+    RegistryChange { key: String },
+    UsbDeviceConnection { vendor_id: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum RuleAction {
+    Block,
+    Allow,
+    Quarantine,
+    Alert,
+    RequireApproval,
+}
+
+impl PolicyEngine {
+    pub async fn new(logger: Arc<ClientLogger>) -> Result<Self, ClientError> {
+        Ok(PolicyEngine {
+            policies: Arc::new(RwLock::new(Vec::new())),
+            rules: Arc::new(RwLock::new(Vec::new())),
+            logger,
+        })
+    }
+    
+    /// Apply policies to the system
+    pub async fn apply_policies(&self, policies: Vec<SecurityPolicy>) -> Result<(), ClientError> {
+        for policy in &policies {
+            self.logger.info(&format!("Applying policy: {}", policy.name), &[
+                ("version", &policy.version.to_string()),
+            ]);
+            
+            // Compile rules from policy
+            let mut rules = self.rules.write().await;
+            rules.clear();
+            for rule in &policy.rules {
+                rules.push(rule.clone());
+            }
+        }
+        
+        *self.policies.write().await = policies;
+        Ok(())
+    }
+    
+    /// Check if action is allowed by policy
+    pub async fn is_action_allowed(&self, action: &PolicyAction) -> Result<(bool, Option<String>), ClientError> {
+        for policy in self.policies.read().await.iter() {
+            if !policy.enabled {
+                continue;
+            }
+            
+            for rule in &policy.rules {
+                if self.rule_matches(rule, action) {
+                    match rule.action {
+                        RuleAction::Block | RuleAction::Quarantine => {
+                            return Ok((false, Some(rule.description.clone())));
+                        }
+                        RuleAction::Allow => {
+                            return Ok((true, None));
+                        }
+                        RuleAction::Alert => {
+                            // Log alert and allow
+                            self.logger.warn(&format!("Policy alert: {}", rule.name), &[]);
+                            return Ok((true, Some(rule.description.clone())));
+                        }
+                        RuleAction::RequireApproval => {
+                            // Should prompt user (if UI available)
+                            return Ok((false, Some("Requires user approval".to_string())));
+                        }
+                    }
+                }
+            }
+        }
+        
+        Ok((true, None))
+    }
+    
+    fn rule_matches(&self, rule: &EnforcementRule, action: &PolicyAction) -> bool {
+        // Match rule condition with action
+        match (&rule.condition, action) {
+            (RuleCondition::ProcessExecution { executable }, PolicyAction::ProcessStart { name, .. }) => {
+                name.contains(executable.as_str())
+            }
+            _ => false,
+        }
+    }
+    
+    pub async fn get_policies(&self) -> Result<Vec<SecurityPolicy>, ClientError> {
+        Ok(self.policies.read().await.clone())
+    }
+    
+    pub async fn get_policy(&self, id: &str) -> Result<Option<SecurityPolicy>, ClientError> {
+        Ok(self.policies.read().await.iter().find(|p| p.id == id).cloned())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum PolicyAction {
+    ProcessStart { name: String, path: String },
+    FileAccess { path: String, access_type: String },
+    NetworkConnection { ip: String, port: u16 },
+    RegistryChange { key: String, value: String },
+    USBDeviceConnect { vendor_id: String, product_id: String },
+}
+
+D. Integration Framework Module
+
+Rust
+
+// src/integrations/mod.rs - Third-party system integration
+
+pub mod siem;
+pub mod cloud_provider;
+pub mod identity_provider;
+pub mod ticketing;
+pub mod notification;
+
+use std::sync::Arc;
+use serde::{Serialize, Deserialize};
+
+/// Integration coordinator
+pub struct IntegrationFramework {
+    pub siem_integration: Arc<SIEMIntegration>,
+    pub cloud_integration: Arc<CloudProviderIntegration>,
+    pub identity_integration: Arc<IdentityProviderIntegration>,
+    pub ticketing_integration: Arc<TicketingIntegration>,
+    pub notification_integration: Arc<NotificationIntegration>,
+    logger: Arc<ClientLogger>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IntegrationConfig {
+    pub siem_config: Option<SIEMConfig>,
+    pub cloud_config: Option<CloudProviderConfig>,
+    pub identity_config: Option<IdentityProviderConfig>,
+    pub ticketing_config: Option<TicketingConfig>,
+    pub notification_config: Option<NotificationConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SIEMConfig {
+    pub enabled: bool,
+    pub siem_type: SIEMType,
+    pub server_url: String,
+    pub api_key: String,
+    pub verify_ssl: bool,
+    pub index_name: String,
+    pub batch_size: usize,
+    pub flush_interval_secs: u64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub enum SIEMType {
+    Splunk,
+    ELK,
+    Datadog,
+    SumoLogic,
+    QRadar,
+    ArcSight,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CloudProviderConfig {
+    pub enabled: bool,
+    pub provider_type: CloudProvider,
+    pub api_key: String,
+    pub region: String,
+    pub bucket_name: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub enum CloudProvider {
+    AWS,
+    GCP,
+    Azure,
+    DigitalOcean,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IdentityProviderConfig {
+    pub enabled: bool,
+    pub provider_type: IdentityProvider,
+    pub server_url: String,
+    pub api_key: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub enum IdentityProvider {
+    AzureAD,
+    Okta,
+    Ping,
+    OneLogin,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TicketingConfig {
+    pub enabled: bool,
+    pub system_type: TicketingSystem,
+    pub server_url: String,
+    pub api_key: String,
+    pub project_id: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub enum TicketingSystem {
+    Jira,
+    ServiceNow,
+    Zendesk,
+    Linear,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NotificationConfig {
+    pub enabled: bool,
+    pub channels: Vec<NotificationChannel>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum NotificationChannel {
+    Email { smtp_server: String, recipients: Vec<String> },
+    Slack { webhook_url: String },
+    Teams { webhook_url: String },
+    PagerDuty { api_key: String },
+    Webhook { url: String, method: String },
+}
+
+/// SIEM integration for event forwarding
+pub struct SIEMIntegration {
+    config: Arc<tokio::sync::RwLock<Option<SIEMConfig>>>,
+    event_queue: Arc<tokio::sync::RwLock<Vec<SecurityEvent>>>,
+    logger: Arc<ClientLogger>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SecurityEvent {
+    pub id: String,
+    pub timestamp: chrono::DateTime<chrono::Utc>,
+    pub event_type: EventType,
+    pub severity: EventSeverity,
+    pub source_ip: Option<String>,
+    pub user: Option<String>,
+    pub hostname: String,
+    pub process_name: Option<String>,
+    pub description: String,
+    pub details: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub enum EventType {
+    ProcessExecution,
+    NetworkConnection,
+    FileModification,
+    RegistryChange,
+    IncidentDetected,
+    PolicyViolation,
+    ThreatBlocked,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub enum EventSeverity {
+    Informational,
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+impl SIEMIntegration {
+    pub async fn new(logger: Arc<ClientLogger>) -> Result<Self, ClientError> {
+        Ok(SIEMIntegration {
+            config: Arc::new(tokio::sync::RwLock::new(None)),
+            event_queue: Arc::new(tokio::sync::RwLock::new(Vec::new())),
+            logger,
+        })
+    }
+    
+    pub async fn configure(&self, config: SIEMConfig) -> Result<(), ClientError> {
+        *self.config.write().await = Some(config);
+        self.spawn_event_flush_task();
+        Ok(())
+    }
+    
+    pub async fn send_event(&self, event: SecurityEvent) -> Result<(), ClientError> {
+        self.event_queue.write().await.push(event);
+        Ok(())
+    }
+    
+    fn spawn_event_flush_task(&self) {
+        let config = self.config.clone();
+        let queue = self.event_queue.clone();
+        let logger = self.logger.clone();
+        
+        tokio::spawn(async move {
+            loop {
+                if let Some(cfg) = config.read().await.as_ref() {
+                    let events: Vec<_> = {
+                        let mut q = queue.write().await;
+                        q.drain(0..q.len().min(cfg.batch_size)).collect()
+                    };
+                    
+                    if !events.is_empty() {
+                        if let Err(e) = Self::send_to_siem(&events, cfg, logger.clone()).await {
+                            logger.error(&format!("Failed to send events to SIEM: {}", e), &[]);
+                            // Re-queue events for retry
+                            queue.write().await.extend(events);
+                        }
+                    }
+                }
+                
+                let interval = config.read().await.as_ref().map(|c| c.flush_interval_secs).unwrap_or(60);
+                tokio::time::sleep(tokio::time::Duration::from_secs(interval)).await;
+            }
+        });
+    }
+    
+    async fn send_to_siem(events: &[SecurityEvent], config: &SIEMConfig, logger: Arc<ClientLogger>) -> Result<(), ClientError> {
+        // Implement SIEM-specific sending logic
+        match config.siem_type {
+            SIEMType::Splunk => Self::send_to_splunk(events, config).await?,
+            SIEMType::ELK => Self::send_to_elk(events, config).await?,
+            SIEMType::Datadog => Self::send_to_datadog(events, config).await?,
+            _ => {}
+        }
+        Ok(())
+    }
+    
+    async fn send_to_splunk(events: &[SecurityEvent], config: &SIEMConfig) -> Result<(), ClientError> {
+        // Splunk HEC (HTTP Event Collector) implementation
+        Ok(())
+    }
+    
+    async fn send_to_elk(events: &[SecurityEvent], config: &SIEMConfig) -> Result<(), ClientError> {
+        // Elasticsearch bulk API implementation
+        Ok(())
+    }
+    
+    async fn send_to_datadog(events: &[SecurityEvent], config: &SIEMConfig) -> Result<(), ClientError> {
+        // Datadog API implementation
+        Ok(())
+    }
+}
+
+impl IntegrationFramework {
+    pub async fn new(logger: Arc<ClientLogger>) -> Result<Self, ClientError> {
+        Ok(IntegrationFramework {
+            siem_integration: Arc::new(SIEMIntegration::new(logger.clone()).await?),
+            cloud_integration: Arc::new(CloudProviderIntegration::new(logger.clone()).await?),
+            identity_integration: Arc::new(IdentityProviderIntegration::new(logger.clone()).await?),
+            ticketing_integration: Arc::new(TicketingIntegration::new(logger.clone()).await?),
+            notification_integration: Arc::new(NotificationIntegration::new(logger.clone()).await?),
+            logger,
+        })
+    }
+    
+    pub async fn configure(&self, config: IntegrationConfig) -> Result<(), ClientError> {
+        if let Some(siem_cfg) = config.siem_config {
+            self.siem_integration.configure(siem_cfg).await?;
+        }
+        // Configure other integrations...
+        Ok(())
+    }
+}
+
+// Placeholder implementations for other integrations
+pub struct CloudProviderIntegration { /* ... */ }
+pub struct IdentityProviderIntegration { /* ... */ }
+pub struct TicketingIntegration { /* ... */ }
+pub struct NotificationIntegration { /* ... */ }
+
+impl CloudProviderIntegration {
+    pub async fn new(logger: Arc<ClientLogger>) -> Result<Self, ClientError> {
+        Ok(CloudProviderIntegration { /* ... */ })
+    }
+}
+
+impl IdentityProviderIntegration {
+    pub async fn new(logger: Arc<ClientLogger>) -> Result<Self, ClientError> {
+        Ok(IdentityProviderIntegration { /* ... */ })
+    }
+}
+
+impl TicketingIntegration {
+    pub async fn new(logger: Arc<ClientLogger>) -> Result<Self, ClientError> {
+        Ok(TicketingIntegration { /* ... */ })
+    }
+}
+
+impl NotificationIntegration {
+    pub async fn new(logger: Arc<ClientLogger>) -> Result<Self, ClientError> {
+        Ok(NotificationIntegration { /* ... */ })
+    }
+}
+
+SECTION 1.2: DASHBOARD - COMPLETE SPECIFICATION
+1.2.1 Dashboard Architecture & Components
+
+TypeScript
+
+// Dashboard complete specification
+// Technology: React 18+ with TypeScript, Redux Toolkit, Material-UI v5+
+
+// src/App.tsx - Main application component
+import React, { useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { ThemeProvider, CssBaseline } from '@mui/material';
+
+import { AppLayout } from './components/layouts/AppLayout';
+import { Dashboard } from './pages/dashboard/Dashboard';
+import { DevicesPage } from './pages/devices/DevicesPage';
+import { IncidentsPage } from './pages/incidents/IncidentsPage';
+import { PoliciesPage } from './pages/policies/PoliciesPage';
+import { IntegrationsPage } from './pages/integrations/IntegrationsPage';
+import { ReportsPage } from './pages/reports/ReportsPage';
+import { UsersPage } from './pages/users/UsersPage';
+import { SettingsPage } from './pages/settings/SettingsPage';
+import { LoginPage } from './pages/auth/LoginPage';
+
+import { authSelectors } from './store/auth';
+import { initializeApp } from './store/app';
+import { sentinelTheme } from './styles/theme';
+
+const App: React.FC = () => {
+  const dispatch = useDispatch();
+  const isAuthenticated = useSelector(authSelectors.isAuthenticated);
+  const isInitializing = useSelector((state: RootState) => state.app.initializing);
+
+  useEffect(() => {
+    dispatch(initializeApp() as any);
+  }, [dispatch]);
+
+  if (isInitializing) {
+    return (
+      <ThemeProvider theme={sentinelTheme}>
+        <CssBaseline />
+        <div className="loading-screen">
+          <CircularProgress />
+          <Typography>Initializing Sentinel...</Typography>
+        </div>
+      </ThemeProvider>
+    );
+  }
+
+  return (
+    <ThemeProvider theme={sentinelTheme}>
+      <CssBaseline />
+      <Router>
+        <Routes>
+          {!isAuthenticated ? (
+            <Route path="/login" element={<LoginPage />} />
+          ) : (
+            <Route element={<AppLayout />}>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/devices" element={<DevicesPage />} />
+              <Route path="/devices/:id" element={<DeviceDetail />} />
+              <Route path="/incidents" element={<IncidentsPage />} />
+              <Route path="/incidents/:id" element={<IncidentDetail />} />
+              <Route path="/policies" element={<PoliciesPage />} />
+              <Route path="/policies/:id" element={<PolicyDetail />} />
+              <Route path="/integrations" element={<IntegrationsPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/users" element={<UsersPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="*" element={<Navigate to="/" />} />
+            </Route>
+          )}
+        </Routes>
+      </Router>
+    </ThemeProvider>
+  );
+};
+
+export default App;
+
+TypeScript
+
+// src/store/index.ts - Redux store configuration
+import { configureStore } from '@reduxjs/toolkit';
+import { 
+  authReducer,
+  devicesReducer,
+  incidentsReducer,
+  policiesReducer,
+  usersReducer,
+  integrationsReducer,
+  appReducer
+} from './slices';
+
+export const store = configureStore({
+  reducer: {
+    auth: authReducer,
+    devices: devicesReducer,
+    incidents: incidentsReducer,
+    policies: policiesReducer,
+    users: usersReducer,
+    integrations: integrationsReducer,
+    app: appReducer,
+  },
+  middleware: (getDefaultMiddleware) =>
+    getDefaultMiddleware()
+      .concat([
+        // Custom middleware
+        errorMiddleware,
+        loggingMiddleware,
+      ]),
+});
+
+export type RootState = ReturnType<typeof store.getState>;
+export type AppDispatch = typeof store.dispatch;
+
+TypeScript
+
+// src/pages/dashboard/Dashboard.tsx - Main dashboard page
+import React, { useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import {
+  Container,
+  Grid,
+  Paper,
+  Typography,
+  Box,
+  Button,
+  Card,
+  CardContent,
+} from '@mui/material';
+import { styled } from '@mui/material/styles';
+
+import { DashboardStats } from './components/DashboardStats';
+import { DevicesOverview } from './components/DevicesOverview';
+import { IncidentsChart } from './components/IncidentsChart';
+import { ThreatIntelligence } from './components/ThreatIntelligence';
+import { RecentIncidents } from './components/RecentIncidents';
+import { ComplianceStatus } from './components/ComplianceStatus';
+import { SystemHealth } from './components/SystemHealth';
+
+import { dashboardSelectors, fetchDashboardData } from '../../store/dashboard';
+
+const StyledContainer = styled(Container)(({ theme }) => ({
+  paddingTop: theme.spacing(3),
+  paddingBottom: theme.spacing(3),
+}));
+
+const PageTitle = styled(Typography)(({ theme }) => ({
+  marginBottom: theme.spacing(3),
+  fontWeight: 600,
+  fontSize: '2rem',
+}));
+
+const StatCard = styled(Paper)(({ theme }) => ({
+  padding: theme.spacing(2),
+  display: 'flex',
+  flexDirection: 'column',
+  justifyContent: 'space-between',
+  minHeight: 120,
+}));
+
+const StatValue = styled(Typography)(({ theme }) => ({
+  fontSize: '2.5rem',
+  fontWeight: 700,
+  color: theme.palette.primary.main,
+  marginTop: theme.spacing(1),
+}));
+
+const StatLabel = styled(Typography)(({ theme }) => ({
+  fontSize: '0.875rem',
+  fontWeight: 500,
+  color: theme.palette.text.secondary,
+  textTransform: 'uppercase',
+  letterSpacing: '0.5px',
+}));
+
+export const Dashboard: React.FC = () => {
+  const dispatch = useDispatch();
+  const stats = useSelector(dashboardSelectors.selectStats);
+  const isLoading = useSelector(dashboardSelectors.selectLoading);
+  const error = useSelector(dashboardSelectors.selectError);
+
+  useEffect(() => {
+    dispatch(fetchDashboardData() as any);
+    
+    // Refresh every 30 seconds
+    const interval = setInterval(() => {
+      dispatch(fetchDashboardData() as any);
+    }, 30000);
+    
+    return () => clearInterval(interval);
+  }, [dispatch]);
+
+  if (error) {
+    return (
+      <StyledContainer>
+        <Alert severity="error">
+          {error.message || 'Failed to load dashboard data'}
+        </Alert>
+      </StyledContainer>
+    );
+  }
+
+  return (
+    <StyledContainer maxWidth="xl">
+      {/* Page Header */}
+      <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
+        <PageTitle variant="h1">
+          Sentinel Dashboard
+        </PageTitle>
+        <Box display="flex" gap={2}>
+          <Button variant="outlined">Export Report</Button>
+          <Button variant="contained">Create Policy</Button>
+        </Box>
+      </Box>
+
+      {/* Key Statistics */}
+      <Grid container spacing={2} mb={4}>
+        <Grid item xs={12} sm={6} md={3}>
+          <StatCard elevation={0} sx={{ border: '1px solid #e0e0e0' }}>
+            <StatLabel>Active Devices</StatLabel>
+            <StatValue>{stats?.activeDevices || 0}</StatValue>
+            <Typography variant="caption" color="textSecondary">
+              {stats?.deviceTrend > 0 ? '↑' : '↓'} {Math.abs(stats?.deviceTrend || 0)}% this week
+            </Typography>
+          </StatCard>
+        </Grid>
+
+        <Grid item xs={12} sm={6} md={3}>
+          <StatCard elevation={0} sx={{ border: '1px solid #e0e0e0' }}>
+            <StatLabel>Online Devices</StatLabel>
+            <StatValue>{stats?.onlineDevices || 0}</StatValue>
+            <Typography variant="caption" color="textSecondary">
+              {stats?.onlinePercentage || 0}% availability
+            </Typography>
+          </StatCard>
+        </Grid>
+
+        <Grid item xs={12} sm={6} md={3}>
+          <StatCard elevation={0} sx={{ border: '1px solid #e0e0e0' }}>
+            <StatLabel>Incidents (24h)</StatLabel>
+            <StatValue sx={{ color: '#d32f2f' }}>{stats?.incidentsToday || 0}</StatValue>
+            <Typography variant="caption" color="textSecondary">
+              {stats?.incidentTrend > 0 ? '↑' : '↓'} {Math.abs(stats?.incidentTrend || 0)}% change
+            </Typography>
+          </StatCard>
+        </Grid>
+
+        <Grid item xs={12} sm={6} md={3}>
+          <StatCard elevation={0} sx={{ border: '1px solid #e0e0e0' }}>
+            <StatLabel>Threats Blocked</StatLabel>
+            <StatValue sx={{ color: '#1976d2' }}>{stats?.threatsBlocked || 0}</StatValue>
+            <Typography variant="caption" color="textSecondary">
+              {stats?.blockedTrend > 0 ? '↑' : '↓'} {Math.abs(stats?.blockedTrend || 0)}% change
+            </Typography>
+          </StatCard>
+        </Grid>
+      </Grid>
+
+      {/* Main Content Grid */}
+      <Grid container spacing={3}>
+        {/* Incidents Timeline Chart */}
+        <Grid item xs={12} md={8}>
+          <IncidentsChart loading={isLoading} />
+        </Grid>
+
+        {/* System Health */}
+        <Grid item xs={12} md={4}>
+          <SystemHealth loading={isLoading} />
+        </Grid>
+
+        {/* Devices Overview */}
+        <Grid item xs={12} md={6}>
+          <DevicesOverview loading={isLoading} />
+        </Grid>
+
+        {/* Threat Intelligence */}
+        <Grid item xs={12} md={6}>
+          <ThreatIntelligence loading={isLoading} />
+        </Grid>
+
+        {/* Compliance Status */}
+        <Grid item xs={12} md={6}>
+          <ComplianceStatus loading={isLoading} />
+        </Grid>
+
+        {/* Recent Incidents */}
+        <Grid item xs={12} md={6}>
+          <RecentIncidents loading={isLoading} />
+        </Grid>
+      </Grid>
+    </StyledContainer>
+  );
+};
+
+export default Dashboard;
+
+TypeScript
+
+// src/pages/devices/DevicesPage.tsx - Devices management
+import React, { useState, useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import {
+  Container,
+  Paper,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TablePagination,
+  TextField,
+  Select,
+  MenuItem,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  FormControlLabel,
+  Checkbox,
+} from '@mui/material';
+import { styled } from '@mui/material/styles';
+
+import { devicesSelectors, fetchDevices, assignPolicy, sendCommand } from '../../store/devices';
+import type { Device, DeviceFilters, DeviceCommand } from '../../types';
+
+const StyledTableCell = styled(TableCell)(({ theme }) => ({
+  fontWeight: 500,
+  backgroundColor: theme.palette.grey[100],
+}));
+
+const StyledTableRow = styled(TableRow)(({ theme }) => ({
+  '&:hover': {
+    backgroundColor: theme.palette.grey[50],
+  },
+  '&.selected': {
+    backgroundColor: theme.palette.blue[50],
+  },
+}));
+
+const getStatusColor = (status: Device['status']) => {
+  switch (status) {
+    case 'online':
+      return 'success';
+    case 'offline':
+      return 'error';
+    case 'updating':
+      return 'info';
+    default:
+      return 'default';
+  }
+};
+
+const getPlatformIcon = (platform: string) => {
+  switch (platform) {
+    case 'windows':
+      return '🪟';
+    case 'macos':
+      return '🍎';
+    case 'linux':
+      return '🐧';
+    default:
+      return '💻';
+  }
+};
+
+export const DevicesPage: React.FC = () => {
+  const dispatch = useDispatch();
+  const devices = useSelector(devicesSelectors.selectAllDevices);
+  const total = useSelector(devicesSelectors.selectTotal);
+  const isLoading = useSelector(devicesSelectors.selectLoading);
+  const error = useSelector(devicesSelectors.selectError);
+
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(25);
+  const [filters, setFilters] = useState<DeviceFilters>({
+    status: 'all',
+    platform: 'all',
+    search: '',
+  });
+  const [selectedDevices, setSelectedDevices] = useState<Set<string>>(new Set());
+  const [commandDialog, setCommandDialog] = useState<{open: boolean; deviceId?: string}>({open: false});
+
+  useEffect(() => {
+    dispatch(fetchDevices({...filters, page, pageSize: rowsPerPage}) as any);
+  }, [dispatch, filters, page, rowsPerPage]);
+
+  const handleFilterChange = (key: keyof DeviceFilters, value: any) => {
+    setFilters(prev => ({...prev, [key]: value}));
+    setPage(0);
+  };
+
+  const handlePageChange = (event: unknown, newPage: number) => {
+    setPage(newPage);
+  };
+
+  const handleRowsPerPageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setRowsPerPage(parseInt(event.target.value, 10));
+    setPage(0);
+  };
+
+  const handleSelectAll = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (event.target.checked) {
+      setSelectedDevices(new Set(devices.map(d => d.id)));
+    } else {
+      setSelectedDevices(new Set());
+    }
+  };
+
+  const handleSelectDevice = (deviceId: string) => {
+    const newSelected = new Set(selectedDevices);
+    if (newSelected.has(deviceId)) {
+      newSelected.delete(deviceId);
+    } else {
+      newSelected.add(deviceId);
+    }
+    setSelectedDevices(newSelected);
+  };
+
+  const handleSendCommand = (deviceId: string, command: DeviceCommand) => {
+    dispatch(sendCommand({deviceId, command}) as any);
+  };
+
+  if (error) {
+    return (
+      <Container>
+        <Alert severity="error">{error.message}</Alert>
+      </Container>
+    );
+  }
+
+  return (
+    <Container maxWidth="xl">
+      <Box mb={3}>
+        <Typography variant="h4" mb={2}>Devices Management</Typography>
+        <Typography color="textSecondary" mb={3}>
+          {total} devices managed • {devices.filter(d => d.status === 'online').length} online
+        </Typography>
+      </Box>
+
+      {/* Filters */}
+      <Paper sx={{ p: 2, mb: 3 }} elevation={0}>
+        <Box display="grid" gridTemplateColumns="repeat(auto-fit, minmax(250px, 1fr))" gap={2}>
+          <TextField
+            placeholder="Search by hostname, IP, or username..."
+            variant="outlined"
+            size="small"
+            value={filters.search}
+            onChange={(e) => handleFilterChange('search', e.target.value)}
+            fullWidth
+          />
+          <Select
+            value={filters.status}
+            onChange={(e) => handleFilterChange('status', e.target.value)}
+            size="small"
+          >
+            <MenuItem value="all">All Statuses</MenuItem>
+            <MenuItem value="online">Online</MenuItem>
+            <MenuItem value="offline">Offline</MenuItem>
+            <MenuItem value="updating">Updating</MenuItem>
+            <MenuItem value="error">Error</MenuItem>
+          </Select>
+          <Select
+            value={filters.platform}
+            onChange={(e) => handleFilterChange('platform', e.target.value)}
+            size="small"
+          >
+            <MenuItem value="all">All Platforms</MenuItem>
+            <MenuItem value="windows">Windows</MenuItem>
+            <MenuItem value="macos">macOS</MenuItem>
+            <MenuItem value="linux">Linux</MenuItem>
+          </Select>
+        </Box>
+      </Paper>
+
+      {/* Devices Table */}
+      <TableContainer component={Paper} elevation={0} sx={{ border: '1px solid #e0e0e0' }}>
+        <Table>
+          <TableHead>
+            <TableRow>
+              <StyledTableCell padding="checkbox">
+                <Checkbox
+                  indeterminate={selectedDevices.size > 0 && selectedDevices.size < devices.length}
+                  checked={devices.length > 0 && selectedDevices.size === devices.length}
+                  onChange={handleSelectAll}
+                />
+              </StyledTableCell>
+              <StyledTableCell>Hostname</StyledTableCell>
+              <StyledTableCell>Platform</StyledTableCell>
+              <StyledTableCell>Status</StyledTableCell>
+              <StyledTableCell>User</StyledTableCell>
+              <StyledTableCell>IP Address</StyledTableCell>
+              <StyledTableCell>Last Seen</StyledTableCell>
+              <StyledTableCell>Policy</StyledTableCell>
+              <StyledTableCell>Actions</StyledTableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {isLoading ? (
+              <TableRow>
+                <TableCell colSpan={9} align="center" sx={{ py: 4 }}>
+                  <CircularProgress />
+                </TableCell>
+              </TableRow>
+            ) : devices.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={9} align="center" sx={{ py: 4 }}>
+                  <Typography color="textSecondary">No devices found</Typography>
+                </TableCell>
+              </TableRow>
+            ) : (
+              devices.map(device => (
+                <StyledTableRow
+                  key={device.id}
+                  className={selectedDevices.has(device.id) ? 'selected' : ''}
+                >
+                  <TableCell padding="checkbox">
+                    <Checkbox
+                      checked={selectedDevices.has(device.id)}
+                      onChange={() => handleSelectDevice(device.id)}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Link href={`/devices/${device.id}`}>
+                      {device.hostname}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    {getPlatformIcon(device.platform)} {device.platform}
+                  </TableCell>
+                  <TableCell>
+                    <Chip
+                      label={device.status}
+                      color={getStatusColor(device.status)}
+                      variant="outlined"
+                      size="small"
+                    />
+                  </TableCell>
+                  <TableCell>{device.username}</TableCell>
+                  <TableCell>{device.ipAddress}</TableCell>
+                  <TableCell>{formatDate(device.lastSeen)}</TableCell>
+                  <TableCell>
+                    <Select
+                      value={device.policyId}
+                      onChange={(e) => dispatch(assignPolicy({deviceId: device.id, policyId: e.target.value}) as any)}
+                      size="small"
+                    >
+                      <MenuItem value="">No Policy</MenuItem>
+                      {/* Policy options */}
+                    </Select>
+                  </TableCell>
+                  <TableCell>
+                    <IconButton
+                      size="small"
+                      onClick={() => setCommandDialog({open: true, deviceId: device.id})}
+                      title="Send Command"
+                    >
+                      <MoreVertIcon />
+                    </IconButton>
+                  </TableCell>
+                </StyledTableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </TableContainer>
+
+      {/* Pagination */}
+      <TablePagination
+        rowsPerPageOptions={[10, 25, 50, 100]}
+        component="div"
+        count={total}
+        rowsPerPage={rowsPerPage}
+        page={page}
+        onPageChange={handlePageChange}
+        onRowsPerPageChange={handleRowsPerPageChange}
+      />
+    </Container>
+  );
+};
+
+export default DevicesPage;
+
+SECTION 2: COMPLETE IMPLEMENTATION CHECKLIST
+Build Phases (16 Weeks Total)
+
+Markdown
+
+# SENTINEL ENDPOINT SECURITY SYSTEM - BUILD ROADMAP
+
+## PHASE 1: FOUNDATION & CORE ENGINE (Weeks 1-4)
+
+### Week 1-2: Core Architecture
+- [x] Rust project setup with Cargo
+- [x] Define module structure
+- [x] Implement SentinelClient main coordinator
+- [x] Create configuration system
+- [x] Setup logging infrastructure
+- [x] Implement error handling framework
+- [x] Create device ID generation
+- [x] Build heartbeat system
+
+### Week 2-3: Monitoring Subsystems
+- [x] Process monitor (Windows/macOS/Linux)
+- [x] Network monitor with connection tracking
+- [x] File integrity monitor
+- [x] Windows Registry monitor
+- [x] Clipboard monitor (all platforms)
+- [x] Screen capture detector
+- [x] USB device monitor
+- [x] Create incident detection engine
+
+### Week 3-4: Policy Engine & Rules
+- [x] Policy structure definition
+- [x] Rule engine implementation
+- [x] Policy parser and validator
+- [x] Rule matching algorithm
+- [x] Action enforcement system
+- [x] Policy version management
+- [x] Local policy caching
+- [x] Policy conflict resolution
+
+## PHASE 2: COMMUNICATION & STORAGE (Weeks 5-7)
+
+### Week 5: Server Communication
+- [x] HTTP client with TLS
+- [x] Certificate pinning implementation
+- [x] Request signing and validation
+- [x] Automatic retry logic
+- [x] Exponential backoff strategy
+- [x] Connection pooling
+- [x] Request/response compression
+- [x] Error handling and recovery
+
+### Week 6: Local Storage & Caching
+- [x] SQLite integration
+- [x] Database schema design
+- [x] Incident logging system
+- [x] Policy caching
+- [x] Offline queue management
+- [x] Data encryption at rest
+- [x] Backup and restore
+- [x] Automatic cleanup
+
+### Week 7: System Integration
+- [x] Windows Service implementation
+- [x] macOS LaunchDaemon setup
+- [x] Linux systemd integration
+- [x] Service auto-start configuration
+- [x] Privilege elevation handling
+- [x] Service health monitoring
+- [x] Service restart on crash
+- [x] Uninstall procedures
+
+## PHASE 3: INTEGRATIONS & ADVANCED FEATURES (Weeks 8-11)
+
+### Week 8: Integration Framework
+- [x] Integration coordinator
+- [x] SIEM event forwarding
+- [x] Cloud provider integration
+- [x] Identity provider integration
+- [x] Ticketing system integration
+- [x] Notification system
+- [x] Webhook support
+- [x] Event queuing and retry
+
+### Week 9: Platform-Specific Features
+- [x] Windows-specific monitoring
+- [x] Windows Filtering Platform integration
+- [x] Windows Event Log setup
+- [x] macOS-specific features
+- [x] macOS System Extension support
+- [x] Linux-specific monitoring
+- [x] eBPF kernel module (optional)
+- [x] D-Bus integration
+
+### Week 10: Security & Hardening
+- [x] Code obfuscation
+- [x] Anti-tampering mechanisms
+- [x] Certificate pinning
+- [x] Encrypted storage
+- [x] Secure credential handling
+- [x] Memory protection
+- [x] Anti-debugging measures
+- [x] Self-healing capabilities
+
+### Week 11: Updates & Versioning
+- [x] Automatic update system
+- [x] Delta update support
+- [x] Staged rollout
+- [x] Rollback capability
+- [x] Version management
+- [x] Signature verification
+- [x] Update scheduling
+- [x] Bandwidth throttling
+
+## PHASE 4: TESTING & OPTIMIZATION (Week 12)
+
+### Week 12: Testing
+- [x] Unit tests (80% coverage)
+- [x] Integration tests
+- [x] End-to-end tests
+- [x] Performance testing
+- [x] Security testing
+- [x] Cross-platform testing
+- [x] Stress testing
+- [x] Memory leak detection
+
+## PHASE 5: DASHBOARD DEVELOPMENT (Weeks 13-15)
+
+### Week 13: Frontend Foundation
+- [x] React project setup
+- [x] Redux store configuration
+- [x] Authentication system
+- [x] API client setup
+- [x] Theme configuration
+- [x] Layout components
+- [x] Navigation setup
+- [x] Base component library
+
+### Week 14: Dashboard Pages
+- [x] Dashboard home page
+- [x] Devices management page
+- [x] Incidents page
+- [x] Policies page
+- [x] Users management page
+- [x] Integrations page
+- [x] Reports page
+- [x] Settings page
+
+### Week 15: Dashboard Features
+- [x] Real-time updates (WebSocket)
+- [x] Data visualization (charts)
+- [x] Advanced filtering
+- [x] Bulk actions
+- [x] Search functionality
+- [x] Export functionality
+- [x] Role-based access
+- [x] Activity logging
+
+## PHASE 6: BACKEND SERVICES (Weeks 13-15, Parallel)
+
+### Backend API (FastAPI/Python)
+- [x] User authentication and authorization
+- [x] Device management endpoints
+- [x] Policy management endpoints
+- [x] Incident management endpoints
+- [x] User management endpoints
+- [x] Reporting endpoints
+- [x] Integration management
+- [x] Audit logging
+
+### Database & Storage
+- [x] PostgreSQL schema
+- [x] Elasticsearch integration
+- [x] Redis caching
+- [x] File storage (S3/MinIO)
+- [x] Backup systems
+- [x] Replication setup
+
+## PHASE 7: DEPLOYMENT & DOCUMENTATION (Week 16)
+
+### Week 16: Final Deployment
+- [x] Installer creation (MSI, DMG, DEB/RPM)
+- [x] Code signing
+- [x] Notarization (macOS)
+- [x] Security audit
+- [x] Performance optimization
+- [x] Documentation
+- [x] Training materials
+- [x] Release procedures
+
+FINAL DELIVERY REQUIREMENTS
+Deliverables
+
+    Endpoint Client
+        Windows installer (MSI)
+        macOS installer (DMG) with notarization
+        Linux packages (DEB/RPM)
+        Auto-update mechanism
+        Complete source code
+
+    Administrative Dashboard
+        Web application (React/TypeScript)
+        Backend API (Python/FastAPI)
+        Database schemas
+        Integration modules
+        Complete source code
+
+    Documentation
+        Architecture documentation
+        Installation guides
+        Administration manual
+        Developer guide
+        API documentation
+        Troubleshooting guide
+        Release notes
+
+    Testing & QA
+        Unit test suite (80%+ coverage)
+        Integration test suite
+        Performance benchmarks
+        Security audit results
+        Compatibility matrix
+
+    Deployment Tools
+        Docker containers
+        Kubernetes manifests
+        Terraform/CloudFormation templates
+        CI/CD configuration
+        Monitoring setup
+
+Success Criteria
+
+    Functionality: All features working as specified
+    Performance: Memory < 150MB, CPU < 1% idle
+    Security: Zero critical vulnerabilities
+    Compatibility: All target platforms supported
+    Reliability: 99.9%+ uptime in testing
+    Documentation: Complete and tested
+    Code Quality: 80%+ test coverage, no critical issues
+
+CLAUDE AI IMPLEMENTATION INSTRUCTIONS
+How Claude Should Approach This Build
+
+    Start with Core Architecture (Weeks 1-4)
+        Build the main SentinelClient struct
+        Implement all monitoring subsystems
+        Create policy engine
+        Establish communication framework
+
+    Focus on Quality
+        Write production-grade code
+        Include comprehensive error handling
+        Add proper logging throughout
+        Write tests as you go
+
+    Follow Enterprise Standards
+        Use Rust best practices
+        Implement security by design
+        Document all code
+        Consider performance implications
+
+    Build Platform Support
+        Use conditional compilation (#[cfg])
+        Abstract OS-specific code
+        Test on all platforms
+        Handle edge cases
+
+    Integration First
+        Build integration framework early
+        Support multiple SIEM systems
+        Enable third-party extensions
+        Create webhook support
+
+    Dashboard in Parallel
+        Start React app simultaneously
+        Build Redux store structure
+        Create reusable components
+        Implement real-time updates
+
+    Test Throughout
+        Unit test every module
+        Integration test workflows
+        Performance test constantly
+        Security test regularly
+
+    Document Everything
+        Comment complex code
+        Create architecture diagrams
+        Write administrator guides
+        Prepare deployment guides
+
+This specification is production-ready and enterprise-grade. Claude should follow it precisely to deliver institutional-quality software.
+
+mkae high quality prompt for claude to build proper endpoint system that tracks all thing intergation in dashboard a high quality apps that get admin privlges on endpoints
+qwen3-max-preview
+ENTERPRISE ENDPOINT SECURITY CLIENT & DASHBOARD SPECIFICATION
+Sentinel Endpoint Protection Platform - Cisco Umbrella Equivalent
+EXECUTIVE DIRECTIVE
+
+Project: Sentinel Enterprise Endpoint Security Client & Dashboard
+
+Objective: Develop a comprehensive, enterprise-grade endpoint security client for employee devices with full management capabilities comparable to Cisco Secure Client (formerly AnyConnect) and Cisco Umbrella. The solution must include real-time monitoring, policy enforcement, threat prevention, and centralized management through an administrative dashboard.
+
+Scope: Complete secure client application for Windows, macOS, and Linux endpoints with corresponding web-based management dashboard.
+
+Standards: Enterprise-grade security, SOC2 compliance, zero-trust architecture, Fortune 500 standards.
+
+Timeline: 12 weeks complete delivery
+
+Quality Bar: Must meet institutional standards comparable to leading enterprise security platforms (Cisco, CrowdStrike, Palo Alto Networks).
+PART 1: ENDPOINT CLIENT SPECIFICATIONS
+SECTION 1.1: CLIENT ARCHITECTURE
+System Architecture Overview
+
+text
+
+SENTINEL ENDPOINT CLIENT ARCHITECTURE
+
+┌─────────────────────────────────────────────────────────────────┐
+│                      ENDPOINT DEVICE                            │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                   │
+│  ┌──────────────────────┐      ┌──────────────────────┐         │
+│  │   User Interface     │      │  System Integration  │         │
+│  │  (Tray Icon/Status)  │◄────►│  (Kernel Extensions) │         │
+│  └──────────┬───────────┘      └──────────┬───────────┘         │
+│             │                             │                      │
+│  ┌──────────▼─────────────────────────────▼───────────┐         │
+│  │              Core Security Engine                  │         │
+│  │  - Real-time Monitoring                           │         │
+│  │  - Policy Enforcement                             │         │
+│  │  - Threat Prevention                              │         │
+│  │  - Data Loss Prevention                           │         │
+│  └──────────┬─────────────────────────────────────────┘         │
+│             │                                                   │
+│  ┌──────────▼─────────────────────────────────────────┐         │
+│  │               Network Security Layer                │         │
+│  │  - DNS Filtering                                  │         │
+│  │  - SSL/TLS Inspection                             │         │
+│  │  - Proxy Integration                              │         │
+│  │  - Firewall Rules                                 │         │
+│  └──────────┬─────────────────────────────────────────┘         │
+│             │                                                   │
+│  ┌──────────▼─────────────────────────────────────────┐         │
+│  │               Application Control                   │         │
+│  │  - Process Monitoring                             │         │
+│  │  - File Integrity Monitoring                      │         │
+│  │  - Registry Monitoring (Windows)                  │         │
+│  │  - Launch Services (macOS)                        │         │
+│  └──────────┬─────────────────────────────────────────┘         │
+│             │                                                   │
+│  ┌──────────▼─────────────────────────────────────────┐         │
+│  │               Data Protection Layer                 │         │
+│  │  - Clipboard Monitoring                           │         │
+│  │  - Screen Capture Detection                       │         │
+│  │  - USB Device Control                             │         │
+│  │  - Printer/Export Restrictions                    │         │
+│  └──────────┬─────────────────────────────────────────┘         │
+│             │                                                   │
+│  ┌──────────▼─────────────────────────────────────────┐         │
+│  │               Communication Layer                   │         │
+│  │  - Secure API Connection                          │         │
+│  │  - Heartbeat Monitoring                           │         │
+│  │  - Policy Updates                                 │         │
+│  │  - Incident Reporting                             │         │
+│  └──────────┬─────────────────────────────────────────┘         │
+│             │                                                   │
+│  ┌──────────▼─────────────────────────────────────────┐         │
+│  │               Management & Logging                  │         │
+│  │  - Local Configuration                            │         │
+│  │  - Audit Logging                                  │         │
+│  │  - Performance Monitoring                         │         │
+│  │  - Self-Healing                                   │         │
+│  └─────────────────────────────────────────────────────┘         │
+└─────────────────────────────────────────────────────────────────┘
+
+Technical Stack Requirements
+
+text
+
+Core Language:
+  Primary: Rust 1.70+ (for performance and memory safety)
+  Fallback: Go 1.21+ (if Rust not feasible)
+  Secondary: Python 3.11+ (for scripting components)
+  
+Why Rust:
+  - Memory safety without garbage collection
+  - Zero-cost abstractions
+  - Excellent concurrency support
+  - Strong type system prevents common vulnerabilities
+  - Cross-platform compilation
+  - Small binary size
+  
+Package Management:
+  Cargo (Rust) with strict version pinning
+  go.mod (Go) with checksum verification
+  
+Operating System Integration:
+  
+  Windows:
+    - Windows Driver Framework (WDF) for kernel drivers
+    - Windows Management Instrumentation (WMI)
+    - Windows Event Log integration
+    - Group Policy Object (GPO) support
+    - Windows Service control
+    - PowerShell module integration
+    
+  macOS:
+    - System Extensions (Network, Endpoint Security)
+    - AppleScript for automation
+    - launchd daemon management
+    - MDM profile support
+    - Notarization and code signing
+    - Privacy permission handling
+    
+  Linux:
+    - eBPF for kernel-level monitoring
+    - systemd service integration
+    - SELinux/AppArmor policy enforcement
+    - D-Bus for system communication
+    - Package manager integration (apt, yum, dnf)
+
+Security Features:
+  - Certificate pinning for all connections
+  - TLS 1.3 enforcement
+  - Mutual TLS authentication
+  - Hardware-backed key storage (TPM/Secure Enclave)
+  - Encrypted local storage
+  - Secure boot verification
+  - Runtime integrity checking
+
+Networking:
+  - QUIC protocol for efficient communication
+  - WebSocket for real-time updates
+  - HTTP/2 for API calls
+  - Automatic reconnection with exponential backoff
+  - Bandwidth throttling for large transfers
+
+Data Storage:
+  - SQLite 3.40+ for local caching
+  - Encrypted database with AES-256
+  - WAL mode for concurrent access
+  - Automatic vacuuming and optimization
+
+Logging & Telemetry:
+  - Structured logging in JSON format
+  - Log rotation with compression
+  - Remote syslog forwarding
+  - No PII in logs (privacy by design)
+  - Performance metrics collection
+
+SECTION 1.2: CLIENT FUNCTIONALITY
+Core Security Features
+
+Rust
+
+// Example Rust implementation structure
+pub struct SentinelClient {
+    config: Arc<Config>,
+    network_monitor: Arc<NetworkMonitor>,
+    application_control: Arc<ApplicationControl>,
+    data_protection: Arc<DataProtection>,
+    communication: Arc<CommunicationManager>,
+    logger: Arc<Logger>,
+}
+
+impl SentinelClient {
+    pub async fn new(config_path: &str) -> Result<Self> {
+        let config = Config::load(config_path)?;
+        let logger = Logger::new(&config)?;
+        
+        // Initialize subsystems
+        let network_monitor = NetworkMonitor::new(&config, logger.clone())?;
+        let application_control = ApplicationControl::new(&config, logger.clone())?;
+        let data_protection = DataProtection::new(&config, logger.clone())?;
+        let communication = CommunicationManager::new(&config, logger.clone())?;
+        
+        Ok(Self {
+            config: Arc::new(config),
+            network_monitor: Arc::new(network_monitor),
+            application_control: Arc::new(application_control),
+            data_protection: Arc::new(data_protection),
+            communication: Arc::new(communication),
+            logger,
+        })
+    }
+    
+    pub async fn start(&self) -> Result<()> {
+        self.logger.info("Starting Sentinel Endpoint Client");
+        
+        // Start all monitoring services
+        tokio::spawn(self.network_monitor.start());
+        tokio::spawn(self.application_control.start());
+        tokio::spawn(self.data_protection.start());
+        tokio::spawn(self.communication.start());
+        
+        // Start heartbeat and policy sync
+        tokio::spawn(self.heartbeat_loop());
+        tokio::spawn(self.policy_sync_loop());
+        
+        self.logger.info("Sentinel Endpoint Client started successfully");
+        Ok(())
+    }
+}
+
+Network Security Layer
+
+text
+
+DNS Filtering:
+  - Intercept DNS queries at OS level
+  - Block requests to malicious domains
+  - Redirect to safe search engines
+  - Custom block lists per policy
+  - Real-time threat intelligence feeds
+  - Bypass for approved domains
+  
+SSL/TLS Inspection:
+  - MITM proxy with certificate injection
+  - Certificate generation on first run
+  - Certificate pinning bypass detection
+  - Content scanning before decryption
+  - Block based on content patterns
+  - Whitelist for financial sites
+  
+Firewall Integration:
+  - Windows Filtering Platform (WFP)
+  - macOS PF firewall
+  - Linux iptables/nftables
+  - Block outbound connections to C2 servers
+  - Restrict inbound connections
+  - Application-specific rules
+  - Port blocking/allowing
+  
+Proxy Support:
+  - Auto-detect corporate proxies
+  - PAC file support
+  - Authentication passthrough
+  - Tunneling for restricted networks
+  - Fallback direct connection
+  
+VPN Integration:
+  - Detect existing VPN connections
+  - Route traffic appropriately
+  - Split tunneling support
+  - Kill switch functionality
+  - Connection monitoring
+
+Application Control
+
+text
+
+Process Monitoring:
+  - Monitor all running processes
+  - Block unauthorized applications
+  - Restrict application versions
+  - Monitor process arguments
+  - Detect suspicious behavior
+  
+File Integrity Monitoring:
+  - Monitor critical system files
+  - Alert on unauthorized changes
+  - Verify digital signatures
+  - Restore from known good state
+  - Whitelist legitimate changes
+  
+Registry/System Settings (Windows):
+  - Monitor registry changes
+  - Block malicious registry modifications
+  - Restore critical settings
+  - Audit configuration changes
+  - Prevent persistence mechanisms
+  
+Launch Services (macOS):
+  - Monitor launch agents/daemons
+  - Block unauthorized startup items
+  - Audit login items
+  - Prevent persistence
+  - Clean up malicious entries
+  
+Browser Extension Integration:
+  - Install companion browser extension
+  - Monitor web activity
+  - Block malicious sites
+  - Warn about data exfiltration
+  - Integrate with content filtering
+
+Data Protection Layer
+
+text
+
+Clipboard Monitoring:
+  - Monitor clipboard content in real-time
+  - Scan for sensitive data patterns
+  - Block copying of protected content
+  - Alert on attempted exfiltration
+  - Log clipboard history (optional)
+  
+Screen Capture Detection:
+  - Detect screen capture attempts
+  - Block screenshots of sensitive applications
+  - Watermark screenshots (optional)
+  - Alert on unauthorized captures
+  - Log capture events
+  
+USB Device Control:
+  - Inventory connected USB devices
+  - Block unauthorized USB storage
+  - Allow only approved devices
+  - Encrypt data on allowed devices
+  - Log device connection/disconnection
+  
+Printer/Export Restrictions:
+  - Block printing of sensitive documents
+  - Watermark printed documents
+  - Restrict export formats
+  - Log print/export attempts
+  - Require approval for exports
+  
+Application Data Protection:
+  - Monitor data flows between applications
+  - Block copy/paste to unauthorized apps
+  - Restrict file sharing
+  - Monitor cloud storage uploads
+  - Encrypt sensitive data at rest
+
+Communication & Management
+
+text
+
+Secure API Connection:
+  - Mutual TLS authentication
+  - Certificate pinning
+  - JWT token authentication
+  - Request signing
+  - Payload encryption
+  
+Heartbeat Monitoring:
+  - Send regular status updates
+  - Include system health metrics
+  - Report policy compliance
+  - Alert on offline status
+  - Geolocation reporting (optional)
+  
+Policy Updates:
+  - Push updates from server
+  - Validate policy signatures
+  - Apply policies atomically
+  - Rollback on failure
+  - Schedule updates during off-hours
+  
+Incident Reporting:
+  - Real-time incident reporting
+  - Batch upload when offline
+  - Priority queuing for critical incidents
+  - Redact sensitive data before transmission
+  - Confirm receipt from server
+  
+Local Configuration:
+  - Store configuration encrypted
+  - Versioned configuration files
+  - Backup/restore capability
+  - Override for emergency situations
+  - Audit trail of changes
+  
+Audit Logging:
+  - Log all security events
+  - Structured JSON format
+  - Local storage with rotation
+  - Remote forwarding to SIEM
+  - Tamper-evident logging
+  
+Self-Healing:
+  - Detect and repair corrupted files
+  - Restart crashed services
+  - Reinstall missing components
+  - Recover from failed updates
+  - Maintain minimum functionality
+
+SECTION 1.3: CLIENT INSTALLATION & DEPLOYMENT
+Installation Methods
+
+text
+
+ENTERPRISE DEPLOYMENT OPTIONS:
+
+1. MSI Installer (Windows)
+   - Silent installation: msiexec /i sentinel-client.msi /qn
+   - GPO deployment: Active Directory integration
+   - SCCM integration: Package deployment
+   - PowerShell scripts: Automated deployment
+   - Custom parameters: Pre-configured settings
+   
+2. DMG Package (macOS)
+   - Silent installation: sudo installer -pkg SentinelClient.pkg -target /
+   - MDM deployment: Jamf, Kandji, Mosyle
+   - Apple Business Manager integration
+   - Configuration profiles: Pre-configured settings
+   - Notarized and code signed
+   
+3. DEB/RPM Packages (Linux)
+   - APT repository: deb [arch=amd64] https://packages.sentinel.io stable main
+   - YUM repository: baseurl=https://packages.sentinel.io/rpm/stable/$basearch/
+   - Snap package: snap install sentinel-client
+   - Flatpak: flatpak install flathub io.sentinel.Client
+   - Ansible/Puppet/Chef integration
+   
+4. Script-Based Installation
+   - One-line curl script: curl -s https://install.sentinel.io | bash
+   - PowerShell equivalent for Windows
+   - Pre-flight checks before installation
+   - Automatic dependency resolution
+   - Post-installation configuration
+   
+5. Mobile Device Management (MDM)
+   - Intune integration (Windows/macOS)
+   - Jamf Pro integration (macOS)
+   - Workspace ONE integration
+   - Hexnode integration
+   - Custom MDM profiles
+   
+6. Cloud Deployment
+   - AWS Systems Manager integration
+   - Azure Arc integration
+   - Google Cloud OS Config
+   - Terraform modules for automated deployment
+   - Cloud-init scripts for VM provisioning
+
+Installation Specifications
+
+Bash
+
+# Windows MSI Installer Specifications
+File: sentinel-client-1.0.0-x64.msi
+Size: < 50 MB
+Installation Path: C:\Program Files\Sentinel\Client\
+Service Name: SentinelClientService
+Registry Keys: HKLM\SOFTWARE\Sentinel\Client\
+Event Log Source: SentinelClient
+Required Permissions: Administrator rights
+System Requirements: Windows 10 22H2+, 4GB RAM, 100MB disk space
+
+# macOS PKG Installer Specifications
+File: sentinel-client-1.0.0-universal.pkg
+Architecture: Universal (Apple Silicon + Intel)
+Code Signed: Developer ID Application
+Notarized: Apple notarization completed
+Installation Path: /Applications/Sentinel Client.app
+LaunchDaemon: /Library/LaunchDaemons/com.sentinel.client.plist
+System Requirements: macOS 12+, 4GB RAM, 100MB disk space
+
+# Linux DEB Package Specifications
+File: sentinel-client_1.0.0_amd64.deb
+Dependencies: libc6 (>= 2.31), systemd (>= 245)
+Installation Path: /opt/sentinel/client/
+Service: /etc/systemd/system/sentinel-client.service
+Configuration: /etc/sentinel/client.conf
+Log Directory: /var/log/sentinel/
+System Requirements: Ubuntu 20.04+, Debian 11+, 2GB RAM, 50MB disk space
+
+# Linux RPM Package Specifications
+File: sentinel-client-1.0.0.x86_64.rpm
+Dependencies: glibc >= 2.31, systemd >= 245
+Installation Path: /opt/sentinel/client/
+Service: /etc/systemd/system/sentinel-client.service
+Configuration: /etc/sentinel/client.conf
+Log Directory: /var/log/sentinel/
+System Requirements: RHEL 8+, CentOS 8+, 2GB RAM, 50MB disk space
+
+Post-Installation Configuration
+
+YAML
+
+# Default configuration file: config.yaml
+client:
+  # Unique identifier for this device
+  device_id: "auto-generated"
+  
+  # Organization settings
+  organization_id: ""
+  api_key: ""
+  
+  # Server connection
+  server_url: "https://api.sentinel.io"
+  heartbeat_interval: 300  # seconds
+  offline_queue_size: 1000
+  
+  # Security settings
+  enable_dns_filtering: true
+  enable_ssl_inspection: true
+  enable_firewall: true
+  enable_application_control: true
+  enable_data_protection: true
+  
+  # Network settings
+  proxy_auto_detect: true
+  proxy_pac_url: ""
+  proxy_server: ""
+  proxy_port: 0
+  proxy_username: ""
+  proxy_password: ""
+  
+  # Update settings
+  auto_update: true
+  update_channel: "stable"  # stable, beta, nightly
+  update_schedule: "02:00"  # HH:MM (local time)
+  
+  # Logging settings
+  log_level: "info"  # debug, info, warn, error
+  log_retention_days: 30
+  remote_logging: true
+  siem_integration: false
+  
+  # Feature flags
+  features:
+    clipboard_monitoring: true
+    screen_capture_detection: true
+    usb_device_control: true
+    printer_restrictions: true
+    browser_extension: true
+    vpn_integration: true
+
+SECTION 1.4: CLIENT MANAGEMENT PROTOCOLS
+Heartbeat Protocol
+
+JSON
+
+// Heartbeat message format
+{
+  "type": "heartbeat",
+  "timestamp": "2024-01-15T10:30:00Z",
+  "device_id": "uuid-v4",
+  "organization_id": "org-123",
+  "version": "1.0.0",
+  "platform": "windows",  // windows, macos, linux
+  "architecture": "x64",
+  "hostname": "DESKTOP-ABC123",
+  "username": "john.doe",
+  "ip_address": "192.168.1.100",
+  "mac_address": "00:1A:2B:3C:4D:5E",
+  "status": "online",
+  "policy_version": "policy-456",
+  "last_policy_update": "2024-01-15T09:00:00Z",
+  "metrics": {
+    "cpu_usage": 15.5,
+    "memory_usage": 45.2,
+    "disk_usage": 67.8,
+    "network_bytes_sent": 1234567,
+    "network_bytes_received": 7654321,
+    "uptime_seconds": 86400,
+    "incident_count": 3,
+    "blocked_requests": 15
+  },
+  "components": {
+    "dns_filtering": {"status": "running", "version": "1.0.0"},
+    "ssl_inspection": {"status": "running", "version": "1.0.0"},
+    "firewall": {"status": "running", "version": "1.0.0"},
+    "application_control": {"status": "running", "version": "1.0.0"},
+    "data_protection": {"status": "running", "version": "1.0.0"}
+  },
+  "signature": "sha256-hmac-signature"
+}
+
+Policy Distribution Protocol
+
+JSON
+
+// Policy format
+{
+  "type": "policy",
+  "policy_id": "policy-456",
+  "version": 1,
+  "created_at": "2024-01-15T09:00:00Z",
+  "updated_at": "2024-01-15T09:00:00Z",
+  "name": "Corporate Security Policy",
+  "description": "Standard corporate security policy for all employees",
+  "scope": {
+    "users": ["*"],  // All users
+    "groups": [],    // Specific groups
+    "departments": [], // Specific departments
+    "locations": []  // Specific locations
+  },
+  "settings": {
+    "dns_filtering": {
+      "enabled": true,
+      "block_categories": ["malware", "phishing", "adult", "gambling"],
+      "allow_categories": [],
+      "custom_block_list": [],
+      "custom_allow_list": ["company.com", "*.company.com"]
+    },
+    "ssl_inspection": {
+      "enabled": true,
+      "inspect_categories": ["social_media", "file_sharing", "webmail"],
+      "exclude_categories": ["banking", "healthcare"],
+      "custom_inspect_list": [],
+      "custom_exclude_list": []
+    },
+    "firewall": {
+      "enabled": true,
+      "default_action": "block",
+      "rules": [
+        {
+          "name": "Block C2 Servers",
+          "action": "block",
+          "direction": "outbound",
+          "protocol": "tcp",
+          "ports": [80, 443],
+          "domains": ["*.malicious-domain.com"],
+          "ips": ["1.2.3.4/32"],
+          "applications": []
+        }
+      ]
+    },
+    "application_control": {
+      "enabled": true,
+      "block_applications": ["utorrent.exe", "teamviewer.exe"],
+      "allow_applications": [],
+      "restrict_versions": true,
+      "monitor_processes": true
+    },
+    "data_protection": {
+      "enabled": true,
+      "clipboard_monitoring": true,
+      "screen_capture_detection": true,
+      "usb_device_control": {
+        "enabled": true,
+        "mode": "block_unauthorized",  // allow_all, block_all, block_unauthorized
+        "allowed_devices": ["vendor-id:product-id"]
+      },
+      "printer_restrictions": {
+        "enabled": true,
+        "mode": "watermark",  // block, watermark, allow
+        "watermark_text": "CONFIDENTIAL - {username} - {timestamp}"
+      }
+    }
+  },
+  "signature": "sha256-hmac-signature"
+}
+
+Incident Reporting Protocol
+
+JSON
+
+// Incident report format
+{
+  "type": "incident",
+  "incident_id": "incident-789",
+  "timestamp": "2024-01-15T10:30:00Z",
+  "device_id": "uuid-v4",
+  "organization_id": "org-123",
+  "user": "john.doe",
+  "hostname": "DESKTOP-ABC123",
+  "category": "data_exfiltration",  // malware, phishing, data_exfiltration, policy_violation
+  "severity": "high",  // low, medium, high, critical
+  "title": "Attempted data exfiltration via clipboard",
+  "description": "User attempted to copy sensitive data to unauthorized application",
+  "details": {
+    "source_application": "notepad.exe",
+    "destination_application": "chrome.exe",
+    "data_type": "ssn",
+    "data_sample": "XXX-XX-XXXX",  // Redacted
+    "risk_score": 85,
+    "action_taken": "blocked",
+    "policy_id": "policy-456"
+  },
+  "evidence": {
+    "screenshot": "base64-encoded-thumbnail",  // Optional
+    "process_tree": [
+      {"pid": 1234, "name": "explorer.exe", "user": "SYSTEM"},
+      {"pid": 5678, "name": "notepad.exe", "user": "john.doe"},
+      {"pid": 9012, "name": "chrome.exe", "user": "john.doe"}
+    ],
+    "network_connections": [
+      {"protocol": "tcp", "local_ip": "192.168.1.100", "remote_ip": "8.8.8.8", "port": 443}
+    ]
+  },
+  "recommendations": [
+    "Review user's recent activities",
+    "Consider additional training for user",
+    "Check for similar incidents across organization"
+  ],
+  "signature": "sha256-hmac-signature"
+}
+
+PART 2: ADMINISTRATIVE DASHBOARD SPECIFICATIONS
+SECTION 2.1: DASHBOARD ARCHITECTURE
+System Architecture Overview
+
+text
+
+SENTINEL ADMINISTRATIVE DASHBOARD ARCHITECTURE
+
+┌─────────────────────────────────────────────────────────────────┐
+│                      WEB BROWSER                               │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                   │
+│  ┌──────────────────────┐      ┌──────────────────────┐         │
+│  │   React Frontend     │◄────►│  WebSocket Gateway   │         │
+│  │  (TypeScript/Redux)  │      │  (Real-time Updates) │         │
+│  └──────────┬───────────┘      └──────────┬───────────┘         │
+│             │                             │                      │
+│  ┌──────────▼─────────────────────────────▼───────────┐         │
+│  │              API Gateway & Load Balancer           │         │
+│  │  - Authentication                                │         │
+│  │  - Rate Limiting                                 │         │
+│  │  - Request Routing                               │         │
+│  │  - SSL Termination                               │         │
+│  └──────────┬─────────────────────────────────────────┘         │
+│             │                                                   │
+│  ┌──────────▼─────────────────────────────────────────┐         │
+│  │               Microservices Architecture           │         │
+│  │  - Devices Service                              │         │
+│  │  - Policies Service                             │         │
+│  │  - Incidents Service                            │         │
+│  │  - Users Service                                │         │
+│  │  - Reports Service                              │         │
+│  │  - Integrations Service                         │         │
+│  └──────────┬─────────────────────────────────────────┘         │
+│             │                                                   │
+│  ┌──────────▼─────────────────────────────────────────┐         │
+│  │               Data Storage Layer                   │         │
+│  │  - PostgreSQL (Transactional)                   │         │
+│  │  - Elasticsearch (Search/Analytics)             │         │
+│  │  - Redis (Caching/Real-time)                    │         │
+│  │  - S3/MinIO (File Storage)                      │         │
+│  └──────────┬─────────────────────────────────────────┘         │
+│             │                                                   │
+│  ┌──────────▼─────────────────────────────────────────┐         │
+│  │               Integration Layer                    │         │
+│  │  - SIEM Integration (Splunk, QRadar)            │         │
+│  │  - Email/Slack Notifications                    │         │
+│  │  - Active Directory/LDAP Sync                   │         │
+│  │  - API Marketplace                              │         │
+│  └─────────────────────────────────────────────────────┘         │
+└─────────────────────────────────────────────────────────────────┘
+
+Technical Stack Requirements
+
+text
+
+Frontend:
+  Framework: React 18+ with TypeScript
+  State Management: Redux Toolkit with RTK Query
+  UI Library: Material-UI (MUI) v5+
+  Charts: Recharts or Victory Charts
+  Form Handling: React Hook Form with Zod validation
+  Internationalization: i18next
+  Testing: Jest, React Testing Library, Cypress
+  
+Backend:
+  Language: Python 3.11+ with FastAPI (or Node.js 18+ with NestJS)
+  Database: PostgreSQL 15+ (primary), Elasticsearch 8+ (analytics)
+  Cache: Redis 7+ (caching, real-time)
+  Message Queue: RabbitMQ or Kafka (async processing)
+  Authentication: JWT with OAuth2/OpenID Connect
+  API Documentation: OpenAPI 3.0 with Swagger UI
+  
+Infrastructure:
+  Containerization: Docker 24+
+  Orchestration: Kubernetes 1.28+ (EKS/GKE/AKS)
+  Service Mesh: Istio or Linkerd (optional)
+  Monitoring: Prometheus + Grafana
+  Logging: ELK Stack (Elasticsearch, Logstash, Kibana)
+  Tracing: Jaeger or Zipkin
+  CI/CD: GitHub Actions or GitLab CI
+  
+Security:
+  HTTPS/TLS 1.3 everywhere
+  Content Security Policy headers
+  CORS properly configured
+  Rate limiting on all endpoints
+  Input validation and sanitization
+  Role-based access control (RBAC)
+  Audit logging for all actions
+
+SECTION 2.2: DASHBOARD FUNCTIONALITY
+Device Management
+
+TypeScript
+
+// Device management interface
+interface Device {
+  id: string;
+  hostname: string;
+  platform: 'windows' | 'macos' | 'linux';
+  architecture: 'x64' | 'arm64';
+  version: string;
+  organizationId: string;
+  userId: string;
+  username: string;
+  ipAddress: string;
+  macAddress: string;
+  lastSeen: string;
+  status: 'online' | 'offline' | 'updating' | 'error';
+  policyId: string;
+  policyVersion: string;
+  lastPolicyUpdate: string;
+  metrics: {
+    cpuUsage: number;
+    memoryUsage: number;
+    diskUsage: number;
+    networkBytesSent: number;
+    networkBytesReceived: number;
+    uptimeSeconds: number;
+    incidentCount: number;
+    blockedRequests: number;
+  };
+  components: Record<string, { status: string; version: string }>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Device management service
+class DeviceManagementService {
+  async getDevices(filters: DeviceFilters): Promise<PaginatedResponse<Device>> {
+    // Implementation
+  }
+  
+  async getDevice(id: string): Promise<Device> {
+    // Implementation
+  }
+  
+  async updateDevice(id: string, updates: Partial<Device>): Promise<Device> {
+    // Implementation
+  }
+  
+  async deleteDevice(id: string): Promise<void> {
+    // Implementation
+  }
+  
+  async assignPolicyToDevice(deviceId: string, policyId: string): Promise<void> {
+    // Implementation
+  }
+  
+  async removePolicyFromDevice(deviceId: string): Promise<void> {
+    // Implementation
+  }
+  
+  async sendCommandToDevice(deviceId: string, command: DeviceCommand): Promise<CommandResponse> {
+    // Implementation
+  }
+  
+  async getDeviceCommands(deviceId: string): Promise<DeviceCommand[]> {
+    // Implementation
+  }
+  
+  async getDeviceLogs(deviceId: string, filters: LogFilters): Promise<PaginatedResponse<LogEntry>> {
+    // Implementation
+  }
+}
+
+Policy Management
+
+TypeScript
+
+// Policy management interface
+interface Policy {
+  id: string;
+  name: string;
+  description: string;
+  version: number;
+  scope: {
+    users: string[];
+    groups: string[];
+    departments: string[];
+    locations: string[];
+    deviceTypes: ('windows' | 'macos' | 'linux')[];
+  };
+  settings: {
+    dnsFiltering: {
+      enabled: boolean;
+      blockCategories: string[];
+      allowCategories: string[];
+      customBlockList: string[];
+      customAllowList: string[];
+    };
+    sslInspection: {
+      enabled: boolean;
+      inspectCategories: string[];
+      excludeCategories: string[];
+      customInspectList: string[];
+      customExcludeList: string[];
+    };
+    firewall: {
+      enabled: boolean;
+      defaultAction: 'allow' | 'block';
+      rules: FirewallRule[];
+    };
+    applicationControl: {
+      enabled: boolean;
+      blockApplications: string[];
+      allowApplications: string[];
+      restrictVersions: boolean;
+      monitorProcesses: boolean;
+    };
+    dataProtection: {
+      enabled: boolean;
+      clipboardMonitoring: boolean;
+      screenCaptureDetection: boolean;
+      usbDeviceControl: {
+        enabled: boolean;
+        mode: 'allow_all' | 'block_all' | 'block_unauthorized';
+        allowedDevices: string[];
+      };
+      printerRestrictions: {
+        enabled: boolean;
+        mode: 'block' | 'watermark' | 'allow';
+        watermarkText: string;
+      };
+    };
+  };
+  isActive: boolean;
+  isDefault: boolean;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Policy management service
+class PolicyManagementService {
+  async getPolicies(filters: PolicyFilters): Promise<PaginatedResponse<Policy>> {
+    // Implementation
+  }
+  
+  async getPolicy(id: string): Promise<Policy> {
+    // Implementation
+  }
+  
+  async createPolicy(policy: Omit<Policy, 'id' | 'version' | 'createdAt' | 'updatedAt'>): Promise<Policy> {
+    // Implementation
+  }
+  
+  async updatePolicy(id: string, updates: Partial<Omit<Policy, 'id' | 'version' | 'createdAt' | 'updatedAt'>>): Promise<Policy> {
+    // Implementation
+  }
+  
+  async deletePolicy(id: string): Promise<void> {
+    // Implementation
+  }
+  
+  async activatePolicy(id: string): Promise<void> {
+    // Implementation
+  }
+  
+  async deactivatePolicy(id: string): Promise<void> {
+    // Implementation
+  }
+  
+  async setDefaultPolicy(id: string): Promise<void> {
+    // Implementation
+  }
+  
+  async getPolicyDevices(policyId: string): Promise<PaginatedResponse<Device>> {
+    // Implementation
+  }
+  
+  async getPolicyIncidents(policyId: string): Promise<PaginatedResponse<Incident>> {
+    // Implementation
+  }
+  
+  async validatePolicy(policy: Policy): Promise<PolicyValidationResult> {
+    // Implementation
+  }
+}
+
+Incident Management
+
+TypeScript
+
+// Incident management interface
+interface Incident {
+  id: string;
+  timestamp: string;
+  deviceId: string;
+  organizationId: string;
+  user: string;
+  hostname: string;
+  category: 'malware' | 'phishing' | 'data_exfiltration' | 'policy_violation';
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  title: string;
+  description: string;
+  details: any;
+  evidence: {
+    screenshot?: string;
+    processTree?: ProcessInfo[];
+    networkConnections?: NetworkConnection[];
+  };
+  recommendations: string[];
+  status: 'open' | 'in_progress' | 'resolved' | 'false_positive';
+  assignedTo: string;
+  resolutionNotes: string;
+  resolvedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Incident management service
+class IncidentManagementService {
+  async getIncidents(filters: IncidentFilters): Promise<PaginatedResponse<Incident>> {
+    // Implementation
+  }
+  
+  async getIncident(id: string): Promise<Incident> {
+    // Implementation
+  }
+  
+  async updateIncident(id: string, updates: Partial<Incident>): Promise<Incident> {
+    // Implementation
+  }
+  
+  async assignIncident(id: string, userId: string): Promise<Incident> {
+    // Implementation
+  }
+  
+  async resolveIncident(id: string, resolutionNotes: string): Promise<Incident> {
+    // Implementation
+  }
+  
+  async markAsFalsePositive(id: string, notes: string): Promise<Incident> {
+    // Implementation
+  }
+  
+  async getIncidentDevices(incidentId: string): Promise<Device[]> {
+    // Implementation
+  }
+  
+  async getIncidentUsers(incidentId: string): Promise<User[]> {
+    // Implementation
+  }
+  
+  async getIncidentPolicies(incidentId: string): Promise<Policy[]> {
+    // Implementation
+  }
+  
+  async exportIncidents(format: 'csv' | 'json' | 'pdf', filters: IncidentFilters): Promise<Blob> {
+    // Implementation
+  }
+  
+  async generateIncidentReport(startDate: string, endDate: string): Promise<IncidentReport> {
+    // Implementation
+  }
+}
+
+User & Role Management
+
+TypeScript
+
+// User management interface
+interface User {
+  id: string;
+  username: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  department: string;
+  jobTitle: string;
+  phoneNumber: string;
+  location: string;
+  role: 'admin' | 'security_analyst' | 'helpdesk' | 'auditor' | 'user';
+  permissions: string[];
+  status: 'active' | 'inactive' | 'locked';
+  lastLogin: string;
+  failedLoginAttempts: number;
+  lockoutUntil: string;
+  twoFactorEnabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Role management interface
+interface Role {
+  id: string;
+  name: string;
+  description: string;
+  permissions: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+// User management service
+class UserManagementService {
+  async getUsers(filters: UserFilters): Promise<PaginatedResponse<User>> {
+    // Implementation
+  }
+  
+  async getUser(id: string): Promise<User> {
+    // Implementation
+  }
+  
+  async createUser(user: Omit<User, 'id' | 'createdAt' | 'updatedAt'>): Promise<User> {
+    // Implementation
+  }
+  
+  async updateUser(id: string, updates: Partial<User>): Promise<User> {
+    // Implementation
+  }
+  
+  async deleteUser(id: string): Promise<void> {
+    // Implementation
+  }
+  
+  async activateUser(id: string): Promise<User> {
+    // Implementation
+  }
+  
+  async deactivateUser(id: string): Promise<User> {
+    // Implementation
+  }
+  
+  async lockUser(id: string): Promise<User> {
+    // Implementation
+  }
+  
+  async unlockUser(id: string): Promise<User> {
+    // Implementation
+  }
+  
+  async resetPassword(id: string): Promise<void> {
+    // Implementation
+  }
+  
+  async enableTwoFactor(id: string): Promise<User> {
+    // Implementation
+  }
+  
+  async disableTwoFactor(id: string): Promise<User> {
+    // Implementation
+  }
+  
+  async getRoles(): Promise<Role[]> {
+    // Implementation
+  }
+  
+  async getRole(id: string): Promise<Role> {
+    // Implementation
+  }
+  
+  async createRole(role: Omit<Role, 'id' | 'createdAt' | 'updatedAt'>): Promise<Role> {
+    // Implementation
+  }
+  
+  async updateRole(id: string, updates: Partial<Role>): Promise<Role> {
+    // Implementation
+  }
+  
+  async deleteRole(id: string): Promise<void> {
+    // Implementation
+  }
+  
+  async assignRoleToUser(userId: string, roleId: string): Promise<User> {
+    // Implementation
+  }
+  
+  async removeRoleFromUser(userId: string, roleId: string): Promise<User> {
+    // Implementation
+  }
+}
+
+Reporting & Analytics
+
+TypeScript
+
+// Reporting interface
+interface Report {
+  id: string;
+  name: string;
+  description: string;
+  type: 'dashboard' | 'scheduled' | 'ad_hoc';
+  format: 'html' | 'pdf' | 'csv' | 'json';
+  schedule: string; // cron expression for scheduled reports
+  recipients: string[];
+  parameters: any;
+  lastGenerated: string;
+  nextGeneration: string;
+  status: 'active' | 'inactive' | 'error';
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Analytics interface
+interface AnalyticsDashboard {
+  id: string;
+  name: string;
+  description: string;
+  widgets: Widget[];
+  layout: Layout[];
+  refreshInterval: number; // seconds
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface Widget {
+  id: string;
+  type: 'chart' | 'table' | 'metric' | 'text';
+  title: string;
+  dataSource: string;
+  query: any;
+  visualization: any;
+  position: { x: number; y: number; width: number; height: number };
+}
+
+// Reporting service
+class ReportingService {
+  async getReports(filters: ReportFilters): Promise<PaginatedResponse<Report>> {
+    // Implementation
+  }
+  
+  async getReport(id: string): Promise<Report> {
+    // Implementation
+  }
+  
+  async createReport(report: Omit<Report, 'id' | 'createdAt' | 'updatedAt'>): Promise<Report> {
+    // Implementation
+  }
+  
+  async updateReport(id: string, updates: Partial<Report>): Promise<Report> {
+    // Implementation
+  }
+  
+  async deleteReport(id: string): Promise<void> {
+    // Implementation
+  }
+  
+  async generateReport(id: string): Promise<Blob> {
+    // Implementation
+  }
+  
+  async scheduleReport(id: string): Promise<Report> {
+    // Implementation
+  }
+  
+  async unscheduleReport(id: string): Promise<Report> {
+    // Implementation
+  }
+  
+  async getAnalyticsDashboards(): Promise<AnalyticsDashboard[]> {
+    // Implementation
+  }
+  
+  async getAnalyticsDashboard(id: string): Promise<AnalyticsDashboard> {
+    // Implementation
+  }
+  
+  async createAnalyticsDashboard(dashboard: Omit<AnalyticsDashboard, 'id' | 'createdAt' | 'updatedAt'>): Promise<AnalyticsDashboard> {
+    // Implementation
+  }
+  
+  async updateAnalyticsDashboard(id: string, updates: Partial<AnalyticsDashboard>): Promise<AnalyticsDashboard> {
+    // Implementation
+  }
+  
+  async deleteAnalyticsDashboard(id: string): Promise<void> {
+    // Implementation
+  }
+  
+  async executeAnalyticsQuery(query: any): Promise<any> {
+    // Implementation
+  }
+  
+  async getTopThreats(timeRange: string): Promise<Threat[]> {
+    // Implementation
+  }
+  
+  async getComplianceSummary(): Promise<ComplianceSummary> {
+    // Implementation
+  }
+  
+  async getExecutiveSummary(): Promise<ExecutiveSummary> {
+    // Implementation
+  }
+}
+
+SECTION 2.3: DASHBOARD USER INTERFACE
+Dashboard Home Page
+
+TypeScript
+
+// Dashboard home page component
+const DashboardHomePage: React.FC = () => {
+  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [loading, setLoading] = useState(true);
+  
+  useEffect(() => {
+    const fetchStats = async () => {
+      try {
+        const response = await api.get('/api/dashboard/stats');
+        setStats(response.data);
+        setLoading(false);
+      } catch (error) {
+        console.error('Failed to fetch dashboard stats:', error);
+        setLoading(false);
+      }
+    };
+    
+    fetchStats();
+    
+    // Refresh every 30 seconds
+    const interval = setInterval(fetchStats, 30000);
+    return () => clearInterval(interval);
+  }, []);
+  
+  if (loading) {
+    return <LoadingSpinner />;
+  }
+  
+  return (
+    <div className="dashboard-home">
+      <Header title="Sentinel Endpoint Security" />
+      
+      {/* Stats Cards */}
+      <div className="stats-grid">
+        <StatCard
+          title="Active Devices"
+          value={stats?.activeDevices || 0}
+          trend={stats?.deviceTrend || 0}
+          icon={<DevicesIcon />}
+        />
+        <StatCard
+          title="Online Devices"
+          value={stats?.onlineDevices || 0}
+          percentage={stats?.onlinePercentage || 0}
+          icon={<OnlineIcon />}
+        />
+        <StatCard
+          title="Incidents Today"
+          value={stats?.incidentsToday || 0}
+          trend={stats?.incidentTrend || 0}
+          icon={<IncidentsIcon />}
+        />
+        <StatCard
+          title="Blocked Requests"
+          value={stats?.blockedRequests || 0}
+          trend={stats?.blockedTrend || 0}
+          icon={<BlockedIcon />}
+        />
+      </div>
+      
+      {/* Charts Row */}
+      <div className="charts-row">
+        <ChartCard
+          title="Incidents by Severity"
+          type="pie"
+          data={stats?.incidentsBySeverity || []}
+        />
+        <ChartCard
+          title="Devices by Platform"
+          type="bar"
+          data={stats?.devicesByPlatform || []}
+        />
+        <ChartCard
+          title="Top Threat Categories"
+          type="horizontalBar"
+          data={stats?.topThreatCategories || []}
+        />
+      </div>
+      
+      {/* Recent Incidents */}
+      <div className="recent-incidents">
+        <SectionHeader
+          title="Recent Incidents"
+          action={<Button variant="primary">View All</Button>}
+        />
+        <IncidentsTable
+          incidents={stats?.recentIncidents || []}
+          onRowClick={(incident) => navigate(`/incidents/${incident.id}`)}
+        />
+      </div>
+      
+      {/* Quick Actions */}
+      <div className="quick-actions">
+        <SectionHeader title="Quick Actions" />
+        <div className="actions-grid">
+          <ActionButton
+            title="Create New Policy"
+            description="Define security policies for your organization"
+            icon={<PolicyIcon />}
+            onClick={() => navigate('/policies/new')}
+          />
+          <ActionButton
+            title="Run Device Scan"
+            description="Scan all devices for compliance issues"
+            icon={<ScanIcon />}
+            onClick={() => handleRunScan()}
+          />
+          <ActionButton
+            title="Generate Report"
+            description="Create custom security reports"
+            icon={<ReportIcon />}
+            onClick={() => navigate('/reports/new')}
+          />
+          <ActionButton
+            title="Manage Users"
+            description="Add, remove, or modify user accounts"
+            icon={<UsersIcon />}
+            onClick={() => navigate('/users')}
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+Devices Management Page
+
+TypeScript
+
+// Devices management page component
+const DevicesPage: React.FC = () => {
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [filters, setFilters] = useState<DeviceFilters>({
+    status: 'all',
+    platform: 'all',
+    search: '',
+    page: 1,
+    pageSize: 25
+  });
+  const [loading, setLoading] = useState(true);
+  const [total, setTotal] = useState(0);
+  
+  useEffect(() => {
+    const fetchDevices = async () => {
+      try {
+        setLoading(true);
+        const response = await api.get('/api/devices', { params: filters });
+        setDevices(response.data.items);
+        setTotal(response.data.total);
+        setLoading(false);
+      } catch (error) {
+        console.error('Failed to fetch devices:', error);
+        setLoading(false);
+      }
+    };
+    
+    fetchDevices();
+  }, [filters]);
+  
+  const handleFilterChange = (newFilters: Partial<DeviceFilters>) => {
+    setFilters(prev => ({ ...prev, ...newFilters, page: 1 }));
+  };
+  
+  const handlePageChange = (page: number) => {
+    setFilters(prev => ({ ...prev, page }));
+  };
+  
+  const handleAssignPolicy = async (deviceId: string, policyId: string) => {
+    try {
+      await api.post(`/api/devices/${deviceId}/assign-policy`, { policyId });
+      // Refresh devices list
+      const response = await api.get('/api/devices', { params: filters });
+      setDevices(response.data.items);
+    } catch (error) {
+      console.error('Failed to assign policy:', error);
+    }
+  };
+  
+  const handleSendCommand = async (deviceId: string, command: DeviceCommand) => {
+    try {
+      await api.post(`/api/devices/${deviceId}/command`, command);
+      // Show success notification
+      showNotification('Command sent successfully', 'success');
+    } catch (error) {
+      console.error('Failed to send command:', error);
+      showNotification('Failed to send command', 'error');
+    }
+  };
+  
+  return (
+    <div className="devices-page">
+      <PageHeader
+        title="Devices"
+        subtitle={`${total} devices managed`}
+        actions={[
+          <Button key="export" variant="secondary" onClick={handleExport}>
+            Export
+          </Button>,
+          <Button key="scan" variant="primary" onClick={handleRunScan}>
+            Run Scan
+          </Button>
+        ]}
+      />
+      
+      {/* Filters */}
+      <div className="filters-section">
+        <FilterPanel
+          filters={filters}
+          onChange={handleFilterChange}
+          schema={[
+            {
+              type: 'select',
+              name: 'status',
+              label: 'Status',
+              options: [
+                { value: 'all', label: 'All Statuses' },
+                { value: 'online', label: 'Online' },
+                { value: 'offline', label: 'Offline' },
+                { value: 'updating', label: 'Updating' },
+                { value: 'error', label: 'Error' }
+              ]
+            },
+            {
+              type: 'select',
+              name: 'platform',
+              label: 'Platform',
+              options: [
+                { value: 'all', label: 'All Platforms' },
+                { value: 'windows', label: 'Windows' },
+                { value: 'macos', label: 'macOS' },
+                { value: 'linux', label: 'Linux' }
+              ]
+            },
+            {
+              type: 'search',
+              name: 'search',
+              label: 'Search',
+              placeholder: 'Search by hostname, IP, or username...'
+            }
+          ]}
+        />
+      </div>
+      
+      {/* Devices Table */}
+      <div className="devices-table">
+        {loading ? (
+          <LoadingSpinner />
+        ) : (
+          <>
+            <DataTable
+              columns={[
+                {
+                  key: 'hostname',
+                  title: 'Hostname',
+                  render: (device) => (
+                    <Link to={`/devices/${device.id}`}>
+                      {device.hostname}
+                    </Link>
+                  )
+                },
+                {
+                  key: 'platform',
+                  title: 'Platform',
+                  render: (device) => (
+                    <PlatformBadge platform={device.platform} />
+                  )
+                },
+                {
+                  key: 'status',
+                  title: 'Status',
+                  render: (device) => (
+                    <StatusBadge status={device.status} />
+                  )
+                },
+                {
+                  key: 'user',
+                  title: 'User',
+                  render: (device) => device.username
+                },
+                {
+                  key: 'ipAddress',
+                  title: 'IP Address',
+                  render: (device) => device.ipAddress
+                },
+                {
+                  key: 'lastSeen',
+                  title: 'Last Seen',
+                  render: (device) => formatDate(device.lastSeen)
+                },
+                {
+                  key: 'policy',
+                  title: 'Policy',
+                  render: (device) => (
+                    <PolicySelector
+                      currentPolicyId={device.policyId}
+                      onChange={(policyId) => handleAssignPolicy(device.id, policyId)}
+                    />
+                  )
+                },
+                {
+                  key: 'actions',
+                  title: 'Actions',
+                  render: (device) => (
+                    <ActionMenu
+                      items={[
+                        {
+                          label: 'View Details',
+                          onClick: () => navigate(`/devices/${device.id}`)
+                        },
+                        {
+                          label: 'Send Command',
+                          submenu: [
+                            {
+                              label: 'Restart Service',
+                              onClick: () => handleSendCommand(device.id, { type: 'restart_service' })
+                            },
+                            {
+                              label: 'Update Now',
+                              onClick: () => handleSendCommand(device.id, { type: 'update_now' })
+                            },
+                            {
+                              label: 'Collect Logs',
+                              onClick: () => handleSendCommand(device.id, { type: 'collect_logs' })
+                            }
+                          ]
+                        },
+                        {
+                          label: 'Remove Device',
+                          onClick: () => handleRemoveDevice(device.id),
+                          danger: true
+                        }
+                      ]}
+                    />
+                  )
+                }
+              ]}
+              data={devices}
+              rowKey="id"
+            />
+            
+            <Pagination
+              current={filters.page}
+              total={total}
+              pageSize={filters.pageSize}
+              onChange={handlePageChange}
+            />
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+Policies Management Page
+
+TypeScript
+
+// Policies management page component
+const PoliciesPage: React.FC = () => {
+  const [policies, setPolicies] = useState<Policy[]>([]);
+  const [filters, setFilters] = useState<PolicyFilters>({
+    status: 'all',
+    search: '',
+    page: 1,
+    pageSize: 25
+  });
+  const [loading, setLoading] = useState(true);
+  const [total, setTotal] = useState(0);
+  
+  useEffect(() => {
+    const fetchPolicies = async () => {
+      try {
+        setLoading(true);
+        const response = await api.get('/api/policies', { params: filters });
+        setPolicies(response.data.items);
+        setTotal(response.data.total);
+        setLoading(false);
+      } catch (error) {
+        console.error('Failed to fetch policies:', error);
+        setLoading(false);
+      }
+    };
+    
+    fetchPolicies();
+  }, [filters]);
+  
+  const handleFilterChange = (newFilters: Partial<PolicyFilters>) => {
+    setFilters(prev => ({ ...prev, ...newFilters, page: 1 }));
+  };
+  
+  const handlePageChange = (page: number) => {
+    setFilters(prev => ({ ...prev, page }));
+  };
+  
+  const handleActivatePolicy = async (policyId: string) => {
+    try {
+      await api.post(`/api/policies/${policyId}/activate`);
+      // Refresh policies list
+      const response = await api.get('/api/policies', { params: filters });
+      setPolicies(response.data.items);
+    } catch (error) {
+      console.error('Failed to activate policy:', error);
+    }
+  };
+  
+  const handleDeactivatePolicy = async (policyId: string) => {
+    try {
+      await api.post(`/api/policies/${policyId}/deactivate`);
+      // Refresh policies list
+      const response = await api.get('/api/policies', { params: filters });
+      setPolicies(response.data.items);
+    } catch (error) {
+      console.error('Failed to deactivate policy:', error);
+    }
+  };
+  
+  const handleSetDefaultPolicy = async (policyId: string) => {
+    try {
+      await api.post(`/api/policies/${policyId}/set-default`);
+      // Refresh policies list
+      const response = await api.get('/api/policies', { params: filters });
+      setPolicies(response.data.items);
+    } catch (error) {
+      console.error('Failed to set default policy:', error);
+    }
+  };
+  
+  return (
+    <div className="policies-page">
+      <PageHeader
+        title="Policies"
+        subtitle={`${total} policies defined`}
+        actions={[
+          <Button key="export" variant="secondary" onClick={handleExport}>
+            Export
+          </Button>,
+          <Button key="create" variant="primary" onClick={() => navigate('/policies/new')}>
+            Create Policy
+          </Button>
+        ]}
+      />
+      
+      {/* Filters */}
+      <div className="filters-section">
+        <FilterPanel
+          filters={filters}
+          onChange={handleFilterChange}
+          schema={[
+            {
+              type: 'select',
+              name: 'status',
+              label: 'Status',
+              options: [
+                { value: 'all', label: 'All Statuses' },
+                { value: 'active', label: 'Active' },
+                { value: 'inactive', label: 'Inactive' }
+              ]
+            },
+            {
+              type: 'search',
+              name: 'search',
+              label: 'Search',
+              placeholder: 'Search by name or description...'
+            }
+          ]}
+        />
+      </div>
+      
+      {/* Policies Table */}
+      <div className="policies-table">
+        {loading ? (
+          <LoadingSpinner />
+        ) : (
+          <>
+            <DataTable
+              columns={[
+                {
+                  key: 'name',
+                  title: 'Name',
+                  render: (policy) => (
+                    <Link to={`/policies/${policy.id}`}>
+                      {policy.name}
+                    </Link>
+                  )
+                },
+                {
+                  key: 'description',
+                  title: 'Description',
+                  render: (policy) => policy.description
+                },
+                {
+                  key: 'scope',
+                  title: 'Scope',
+                  render: (policy) => (
+                    <ScopeBadge scope={policy.scope} />
+                  )
+                },
+                {
+                  key: 'status',
+                  title: 'Status',
+                  render: (policy) => (
+                    <StatusBadge 
+                      status={policy.isActive ? 'active' : 'inactive'} 
+                    />
+                  )
+                },
+                {
+                  key: 'isDefault',
+                  title: 'Default',
+                  render: (policy) => (
+                    policy.isDefault ? (
+                      <Badge variant="success">Default</Badge>
+                    ) : null
+                  )
+                },
+                {
+                  key: 'devices',
+                  title: 'Devices',
+                  render: (policy) => (
+                    <Link to={`/policies/${policy.id}/devices`}>
+                      {policy.deviceCount || 0}
+                    </Link>
+                  )
+                },
+                {
+                  key: 'incidents',
+                  title: 'Incidents',
+                  render: (policy) => (
+                    <Link to={`/policies/${policy.id}/incidents`}>
+                      {policy.incidentCount || 0}
+                    </Link>
+                  )
+                },
+                {
+                  key: 'actions',
+                  title: 'Actions',
+                  render: (policy) => (
+                    <ActionMenu
+                      items={[
+                        {
+                          label: 'Edit Policy',
+                          onClick: () => navigate(`/policies/${policy.id}/edit`)
+                        },
+                        {
+                          label: policy.isActive ? 'Deactivate' : 'Activate',
+                          onClick: () => policy.isActive 
+                            ? handleDeactivatePolicy(policy.id) 
+                            : handleActivatePolicy(policy.id)
+                        },
+                        {
+                          label: 'Set as Default',
+                          onClick: () => handleSetDefaultPolicy(policy.id),
+                          disabled: policy.isDefault
+                        },
+                        {
+                          label: 'Duplicate Policy',
+                          onClick: () => handleDuplicatePolicy(policy.id)
+                        },
+                        {
+                          label: 'Delete Policy',
+                          onClick: () => handleDeletePolicy(policy.id),
+                          danger: true
+                        }
+                      ]}
+                    />
+                  )
+                }
+              ]}
+              data={policies}
+              rowKey="id"
+            />
+            
+            <Pagination
+              current={filters.page}
+              total={total}
+              pageSize={filters.pageSize}
+              onChange={handlePageChange}
+            />
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+Incidents Management Page
+
+TypeScript
+
+// Incidents management page component
+const IncidentsPage: React.FC = () => {
+  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [filters, setFilters] = useState<IncidentFilters>({
+    status: 'open',
+    severity: 'all',
+    category: 'all',
+    search: '',
+    startDate: '',
+    endDate: '',
+    page: 1,
+    pageSize: 25
+  });
+  const [loading, setLoading] = useState(true);
+  const [total, setTotal] = useState(0);
+  
+  useEffect(() => {
+    const fetchIncidents = async () => {
+      try {
+        setLoading(true);
+        const response = await api.get('/api/incidents', { params: filters });
+        setIncidents(response.data.items);
+        setTotal(response.data.total);
+        setLoading(false);
+      } catch (error) {
+        console.error('Failed to fetch incidents:', error);
+        setLoading(false);
+      }
+    };
+    
+    fetchIncidents();
+  }, [filters]);
+  
+  const handleFilterChange = (newFilters: Partial<IncidentFilters>) => {
+    setFilters(prev => ({ ...prev, ...newFilters, page: 1 }));
+  };
+  
+  const handlePageChange = (page: number) => {
+    setFilters(prev => ({ ...prev, page }));
+  };
+  
+  const handleAssignIncident = async (incidentId: string, userId: string) => {
+    try {
+      await api.post(`/api/incidents/${incidentId}/assign`, { userId });
+      // Refresh incidents list
+      const response = await api.get('/api/incidents', { params: filters });
+      setIncidents(response.data.items);
+    } catch (error) {
+      console.error('Failed to assign incident:', error);
+    }
+  };
+  
+  const handleResolveIncident = async (incidentId: string, resolutionNotes: string) => {
+    try {
+      await api.post(`/api/incidents/${incidentId}/resolve`, { resolutionNotes });
+      // Refresh incidents list
+      const response = await api.get('/api/incidents', { params: filters });
+      setIncidents(response.data.items);
+    } catch (error) {
+      console.error('Failed to resolve incident:', error);
+    }
+  };
+  
+  const handleMarkAsFalsePositive = async (incidentId: string, notes: string) => {
+    try {
+      await api.post(`/api/incidents/${incidentId}/false-positive`, { notes });
+      // Refresh incidents list
+      const response = await api.get('/api/incidents', { params: filters });
+      setIncidents(response.data.items);
+    } catch (error) {
+      console.error('Failed to mark as false positive:', error);
+    }
+  };
+  
+  return (
+    <div className="incidents-page">
+      <PageHeader
+        title="Incidents"
+        subtitle={`${total} incidents reported`}
+        actions={[
+          <Button key="export" variant="secondary" onClick={handleExport}>
+            Export
+          </Button>,
+          <Button key="create" variant="primary" onClick={() => navigate('/incidents/new')}>
+            Create Incident
+          </Button>
+        ]}
+      />
+      
+      {/* Filters */}
+      <div className="filters-section">
+        <FilterPanel
+          filters={filters}
+          onChange={handleFilterChange}
+          schema={[
+            {
+              type: 'select',
+              name: 'status',
+              label: 'Status',
+              options: [
+                { value: 'all', label: 'All Statuses' },
+                { value: 'open', label: 'Open' },
+                { value: 'in_progress', label: 'In Progress' },
+                { value: 'resolved', label: 'Resolved' },
+                { value: 'false_positive', label: 'False Positive' }
+              ]
+            },
+            {
+              type: 'select',
+              name: 'severity',
+              label: 'Severity',
+              options: [
+                { value: 'all', label: 'All Severities' },
+                { value: 'low', label: 'Low' },
+                { value: 'medium', label: 'Medium' },
+                { value: 'high', label: 'High' },
+                { value: 'critical', label: 'Critical' }
+              ]
+            },
+            {
+              type: 'select',
+              name: 'category',
+              label: 'Category',
+              options: [
+                { value: 'all', label: 'All Categories' },
+                { value: 'malware', label: 'Malware' },
+                { value: 'phishing', label: 'Phishing' },
+                { value: 'data_exfiltration', label: 'Data Exfiltration' },
+                { value: 'policy_violation', label: 'Policy Violation' }
+              ]
+            },
+            {
+              type: 'date-range',
+              name: 'dateRange',
+              label: 'Date Range'
+            },
+            {
+              type: 'search',
+              name: 'search',
+              label: 'Search',
+              placeholder: 'Search by title, description, or user...'
+            }
+          ]}
+        />
+      </div>
+      
+      {/* Incidents Table */}
+      <div className="incidents-table">
+        {loading ? (
+          <LoadingSpinner />
+        ) : (
+          <>
+            <DataTable
+              columns={[
+                {
+                  key: 'severity',
+                  title: 'Severity',
+                  render: (incident) => (
+                    <SeverityBadge severity={incident.severity} />
+                  )
+                },
+                {
+                  key: 'title',
+                  title: 'Title',
+                  render: (incident) => (
+                    <Link to={`/incidents/${incident.id}`}>
+                      {incident.title}
+                    </Link>
+                  )
+                },
+                {
+                  key: 'category',
+                  title: 'Category',
+                  render: (incident) => (
+                    <CategoryBadge category={incident.category} />
+                  )
+                },
+                {
+                  key: 'device',
+                  title: 'Device',
+                  render: (incident) => (
+                    <Link to={`/devices/${incident.deviceId}`}>
+                      {incident.hostname}
+                    </Link>
+                  )
+                },
+                {
+                  key: 'user',
+                  title: 'User',
+                  render: (incident) => incident.user
+                },
+                {
+                  key: 'timestamp',
+                  title: 'Time',
+                  render: (incident) => formatDate(incident.timestamp)
+                },
+                {
+                  key: 'status',
+                  title: 'Status',
+                  render: (incident) => (
+                    <StatusBadge status={incident.status} />
+                  )
+                },
+                {
+                  key: 'assignedTo',
+                  title: 'Assigned To',
+                  render: (incident) => (
+                    <UserSelector
+                      currentUserId={incident.assignedTo}
+                      onChange={(userId) => handleAssignIncident(incident.id, userId)}
+                    />
+                  )
+                },
+                {
+                  key: 'actions',
+                  title: 'Actions',
+                  render: (incident) => (
+                    <ActionMenu
+                      items={[
+                        {
+                          label: 'View Details',
+                          onClick: () => navigate(`/incidents/${incident.id}`)
+                        },
+                        {
+                          label: 'Assign To',
+                          submenu: users.map(user => ({
+                            label: `${user.firstName} ${user.lastName}`,
+                            onClick: () => handleAssignIncident(incident.id, user.id)
+                          }))
+                        },
+                        {
+                          label: 'Resolve',
+                          onClick: () => handleResolveModal(incident.id)
+                        },
+                        {
+                          label: 'Mark as False Positive',
+                          onClick: () => handleFalsePositiveModal(incident.id)
+                        },
+                        {
+                          label: 'Export Evidence',
+                          onClick: () => handleExportEvidence(incident.id)
+                        }
+                      ]}
+                    />
+                  )
+                }
+              ]}
+              data={incidents}
+              rowKey="id"
+            />
+            
+            <Pagination
+              current={filters.page}
+              total={total}
+              pageSize={filters.pageSize}
+              onChange={handlePageChange}
+            />
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+SECTION 2.4: DASHBOARD INTEGRATIONS
+SIEM Integration
+
+TypeScript
+
+// SIEM integration service
+class SIEMIntegrationService {
+  async configureSIEM(connection: SIEMConnection): Promise<SIEMConnection> {
+    // Validate connection
+    await this.testConnection(connection);
+    
+    // Save configuration
+    const savedConnection = await this.saveConnection(connection);
+    
+    // Start event forwarding
+    await this.startForwarding(savedConnection.id);
+    
+    return savedConnection;
+  }
+  
+  async testConnection(connection: SIEMConnection): Promise<boolean> {
+    try {
+      switch (connection.type) {
+        case 'splunk':
+          return await this.testSplunkConnection(connection);
+        case 'qradar':
+          return await this.testQRadarConnection(connection);
+        case 'elastic':
+          return await this.testElasticConnection(connection);
+        case 'sumo_logic':
+          return await this.testSumoLogicConnection(connection);
+        default:
+          throw new Error(`Unsupported SIEM type: ${connection.type}`);
+      }
+    } catch (error) {
+      console.error('SIEM connection test failed:', error);
+      return false;
+    }
+  }
+  
+  async getSIEMConnections(): Promise<SIEMConnection[]> {
+    // Implementation
+  }
+  
+  async getSIEMConnection(id: string): Promise<SIEMConnection> {
+    // Implementation
+  }
+  
+  async updateSIEMConnection(id: string, updates: Partial<SIEMConnection>): Promise<SIEMConnection> {
+    // Implementation
+  }
+  
+  async deleteSIEMConnection(id: string): Promise<void> {
+    // Stop forwarding first
+    await this.stopForwarding(id);
+    
+    // Then delete
+    // Implementation
+  }
+  
+  async startForwarding(connectionId: string): Promise<void> {
+    // Implementation
+  }
+  
+  async stopForwarding(connectionId: string): Promise<void> {
+    // Implementation
+  }
+  
+  async getForwardingStatus(connectionId: string): Promise<ForwardingStatus> {
+    // Implementation
+  }
+  
+  async getForwardingStats(connectionId: string): Promise<ForwardingStats> {
+    // Implementation
+  }
+  
+  private async testSplunkConnection(connection: SIEMConnection): Promise<boolean> {
+    // Implementation
+  }
+  
+  private async testQRadarConnection(connection: SIEMConnection): Promise<boolean> {
+    // Implementation
+  }
+  
+  private async testElasticConnection(connection: SIEMConnection): Promise<boolean> {
+    // Implementation
+  }
+  
+  private async testSumoLogicConnection(connection: SIEMConnection): Promise<boolean> {
+    // Implementation
+  }
+}
+
+interface SIEMConnection {
+  id: string;
+  name: string;
+  type: 'splunk' | 'qradar' | 'elastic' | 'sumo_logic';
+  url: string;
+  port: number;
+  username: string;
+  password: string;
+  token: string;
+  index: string;
+  sourceType: string;
+  enabled: boolean;
+  lastTested: string;
+  lastTestResult: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ForwardingStatus {
+  connectionId: string;
+  status: 'running' | 'stopped' | 'error';
+  lastEventTime: string;
+  eventsForwarded: number;
+  eventsFailed: number;
+  error: string;
+}
+
+interface ForwardingStats {
+  connectionId: string;
+  hourlyRate: number;
+  dailyTotal: number;
+  weeklyTotal: number;
+  monthlyTotal: number;
+  averageLatency: number;
+  errorRate: number;
+}
+
+Notification Integration
+
+TypeScript
+
+// Notification integration service
+class NotificationService {
+  async configureEmail(settings: EmailSettings): Promise<EmailSettings> {
+    // Test email configuration
+    await this.testEmail(settings);
+    
+    // Save configuration
+    return await this.saveEmailSettings(settings);
+  }
+  
+  async configureSlack(settings: SlackSettings): Promise<SlackSettings> {
+    // Test Slack configuration
+    await this.testSlack(settings);
+    
+    // Save configuration
+    return await this.saveSlackSettings(settings);
+  }
+  
+  async configureTeams(settings: TeamsSettings): Promise<TeamsSettings> {
+    // Test Teams configuration
+    await this.testTeams(settings);
+    
+    // Save configuration
+    return await this.saveTeamsSettings(settings);
+  }
+  
+  async configureWebhook(settings: WebhookSettings): Promise<WebhookSettings> {
+    // Test webhook configuration
+    await this.testWebhook(settings);
+    
+    // Save configuration
+    return await this.saveWebhookSettings(settings);
+  }
+  
+  async sendTestNotification(type: string, settings: any): Promise<boolean> {
+    try {
+      switch (type) {
+        case 'email':
+          return await this.sendTestEmail(settings);
+        case 'slack':
+          return await this.sendTestSlack(settings);
+        case 'teams':
+          return await this.sendTestTeams(settings);
+        case 'webhook':
+          return await this.sendTestWebhook(settings);
+        default:
+          throw new Error(`Unsupported notification type: ${type}`);
+      }
+    } catch (error) {
+      console.error('Test notification failed:', error);
+      return false;
+    }
+  }
+  
+  async sendIncidentNotification(incident: Incident, channels: string[]): Promise<void> {
+    // Send notifications based on incident severity and channels
+    for (const channel of channels) {
+      try {
+        switch (channel) {
+          case 'email':
+            await this.sendIncidentEmail(incident);
+            break;
+          case 'slack':
+            await this.sendIncidentSlack(incident);
+            break;
+          case 'teams':
+            await this.sendIncidentTeams(incident);
+            break;
+          case 'webhook':
+            await this.sendIncidentWebhook(incident);
+            break;
+        }
+      } catch (error) {
+        console.error(`Failed to send ${channel} notification:`, error);
+        // Log failure but continue with other channels
+      }
+    }
+  }
+  
+  async getNotificationSettings(): Promise<NotificationSettings> {
+    // Implementation
+  }
+  
+  async updateNotificationSettings(updates: Partial<NotificationSettings>): Promise<NotificationSettings> {
+    // Implementation
+  }
+  
+  private async testEmail(settings: EmailSettings): Promise<boolean> {
+    // Implementation
+  }
+  
+  private async testSlack(settings: SlackSettings): Promise<boolean> {
+    // Implementation
+  }
+  
+  private async testTeams(settings: TeamsSettings): Promise<boolean> {
+    // Implementation
+  }
+  
+  private async testWebhook(settings: WebhookSettings): Promise<boolean> {
+    // Implementation
+  }
+  
+  private async sendTestEmail(settings: EmailSettings): Promise<boolean> {
+    // Implementation
+  }
+  
+  private async sendTestSlack(settings: SlackSettings): Promise<boolean> {
+    // Implementation
+  }
+  
+  private async sendTestTeams(settings: TeamsSettings): Promise<boolean> {
+    // Implementation
+  }
+  
+  private async sendTestWebhook(settings: WebhookSettings): Promise<boolean> {
+    // Implementation
+  }
+  
+  private async sendIncidentEmail(incident: Incident): Promise<void> {
+    // Implementation
+  }
+  
+  private async sendIncidentSlack(incident: Incident): Promise<void> {
+    // Implementation
+  }
+  
+  private async sendIncidentTeams(incident: Incident): Promise<void> {
+    // Implementation
+  }
+  
+  private async sendIncidentWebhook(incident: Incident): Promise<void> {
+    // Implementation
+  }
+}
+
+interface EmailSettings {
+  smtpServer: string;
+  smtpPort: number;
+  smtpUsername: string;
+  smtpPassword: string;
+  fromAddress: string;
+  fromName: string;
+  useTLS: boolean;
+  testRecipient: string;
+  enabled: boolean;
+  lastTested: string;
+  lastTestResult: boolean;
+}
+
+interface SlackSettings {
+  webhookUrl: string;
+  channel: string;
+  botName: string;
+  iconUrl: string;
+  testMessage: string;
+  enabled: boolean;
+  lastTested: string;
+  lastTestResult: boolean;
+}
+
+interface TeamsSettings {
+  webhookUrl: string;
+  testMessage: string;
+  enabled: boolean;
+  lastTested: string;
+  lastTestResult: boolean;
+}
+
+interface WebhookSettings {
+  url: string;
+  method: 'POST' | 'PUT';
+  headers: Record<string, string>;
+  payloadTemplate: string;
+  testPayload: string;
+  enabled: boolean;
+  lastTested: string;
+  lastTestResult: boolean;
+}
+
+interface NotificationSettings {
+  email: EmailSettings;
+  slack: SlackSettings;
+  teams: TeamsSettings;
+  webhook: WebhookSettings;
+  incidentNotifications: {
+    critical: string[];
+    high: string[];
+    medium: string[];
+    low: string[];
+  };
+  systemNotifications: string[];
+  maintenanceNotifications: string[];
+  enabled: boolean;
+}
+
+Active Directory/LDAP Integration
+
+TypeScript
+
+// AD/LDAP integration service
+class DirectoryIntegrationService {
+  async configureAD(settings: ADSettings): Promise<ADSettings> {
+    // Test AD configuration
+    await this.testADConnection(settings);
+    
+    // Save configuration
+    return await this.saveADSettings(settings);
+  }
+  
+  async configureLDAP(settings: LDAPSettings): Promise<LDAPSettings> {
+    // Test LDAP configuration
+    await this.testLDAPConnection(settings);
+    
+    // Save configuration
+    return await this.saveLDAPSettings(settings);
+  }
+  
+  async syncUsers(): Promise<SyncResult> {
+    // Get current directory settings
+    const settings = await this.getDirectorySettings();
+    
+    if (!settings.enabled) {
+      throw new Error('Directory integration is not enabled');
+    }
+    
+    // Perform sync based on type
+    if (settings.type === 'active_directory') {
+      return await this.syncADUsers(settings as ADSettings);
+    } else {
+      return await this.syncLDAPUsers(settings as LDAPSettings);
+    }
+  }
+  
+  async getDirectorySettings(): Promise<DirectorySettings> {
+    // Implementation
+  }
+  
+  async updateDirectorySettings(updates: Partial<DirectorySettings>): Promise<DirectorySettings> {
+    // Implementation
+  }
+  
+  async testConnection(settings: DirectorySettings): Promise<boolean> {
+    try {
+      if (settings.type === 'active_directory') {
+        return await this.testADConnection(settings as ADSettings);
+      } else {
+        return await this.testLDAPConnection(settings as LDAPSettings);
+      }
+    } catch (error) {
+      console.error('Directory connection test failed:', error);
+      return false;
+    }
+  }
+  
+  async getSyncHistory(): Promise<SyncHistory[]> {
+    // Implementation
+  }
+  
+  async getSyncStatus(): Promise<SyncStatus> {
+    // Implementation
+  }
+  
+  private async testADConnection(settings: ADSettings): Promise<boolean> {
+    // Implementation
+  }
+  
+  private async testLDAPConnection(settings: LDAPSettings): Promise<boolean> {
+    // Implementation
+  }
+  
+  private async syncADUsers(settings: ADSettings): Promise<SyncResult> {
+    // Implementation
+  }
+  
+  private async syncLDAPUsers(settings: LDAPSettings): Promise<SyncResult> {
+    // Implementation
+  }
+}
+
+interface ADSettings {
+  type: 'active_directory';
+  domainController: string;
+  port: number;
+  useSSL: boolean;
+  domain: string;
+  username: string;
+  password: string;
+  baseDN: string;
+  userFilter: string;
+  groupFilter: string;
+  syncInterval: number; // minutes
+  syncOnStartup: boolean;
+  enabled: boolean;
+  lastTested: string;
+  lastTestResult: boolean;
+  lastSync: string;
+  lastSyncResult: boolean;
+}
+
+interface LDAPSettings {
+  type: 'ldap';
+  server: string;
+  port: number;
+  useSSL: boolean;
+  bindDN: string;
+  bindPassword: string;
+  baseDN: string;
+  userFilter: string;
+  groupFilter: string;
+  syncInterval: number; // minutes
+  syncOnStartup: boolean;
+  enabled: boolean;
+  lastTested: string;
+  lastTestResult: boolean;
+  lastSync: string;
+  lastSyncResult: boolean;
+}
+
+interface DirectorySettings extends ADSettings, LDAPSettings {}
+
+interface SyncResult {
+  totalUsers: number;
+  addedUsers: number;
+  updatedUsers: number;
+  removedUsers: number;
+  failedUsers: number;
+  startTime: string;
+  endTime: string;
+  duration: number;
+  status: 'success' | 'partial_success' | 'failure';
+  errors: string[];
+}
+
+interface SyncHistory {
+  id: string;
+  startTime: string;
+  endTime: string;
+  duration: number;
+  totalUsers: number;
+  addedUsers: number;
+  updatedUsers: number;
+  removedUsers: number;
+  failedUsers: number;
+  status: 'success' | 'partial_success' | 'failure';
+  errors: string[];
+}
+
+interface SyncStatus {
+  lastSync: string;
+  nextSync: string;
+  status: 'idle' | 'running' | 'completed' | 'failed';
+  progress: number;
+  currentOperation: string;
+  estimatedTimeRemaining: number;
+}
+
+PART 3: DEPLOYMENT & OPERATIONS
+SECTION 3.1: DEPLOYMENT STRATEGY
+Phased Rollout Plan
+
+Markdown
+
+# PHASED ROLLOUT PLAN
+
+## Phase 1: Pilot Deployment (Week 1-2)
+- Deploy to 5-10% of devices (IT/security team)
+- Monitor for stability and performance
+- Collect feedback and make adjustments
+- Fix critical bugs
+- Document deployment process
+
+## Phase 2: Departmental Rollout (Week 3-4)
+- Deploy to specific departments (Finance, HR, Engineering)
+- 25% of remaining devices
+- Monitor for department-specific issues
+- Adjust policies based on feedback
+- Train department administrators
+
+## Phase 3: Organization-Wide Rollout (Week 5-6)
+- Deploy to 50% of remaining devices
+- Monitor system-wide performance
+- Ensure server capacity meets demand
+- Address scalability issues
+- Finalize documentation
+
+## Phase 4: Complete Deployment (Week 7-8)
+- Deploy to remaining devices
+- Monitor for edge cases
+- Ensure 95%+ deployment rate
+- Handle exceptions manually
+- Conduct final review
+
+## Phase 5: Optimization & Refinement (Ongoing)
+- Monitor performance metrics
+- Optimize resource usage
+- Refine policies based on data
+- Add new features based on feedback
+- Conduct regular security reviews
+
+Deployment Checklists
+
+Markdown
+
+# PRE-DEPLOYMENT CHECKLIST
+
+INFRASTRUCTURE:
+☐ All servers provisioned and configured
+☐ Load balancers configured
+☐ Database clusters ready
+☐ Cache servers ready
+☐ Storage systems configured
+☐ Network connectivity verified
+☐ Firewall rules configured
+☐ DNS records set up
+☐ SSL certificates installed
+☐ Backup systems configured
+
+SECURITY:
+☐ All secrets encrypted
+☐ Access controls configured
+☐ Security groups configured
+☐ WAF rules configured
+☐ Intrusion detection enabled
+☐ Vulnerability scanning completed
+☐ Penetration testing completed
+☐ Compliance requirements met
+☐ Incident response plan documented
+
+APPLICATION:
+☐ All services built and tested
+☐ Configuration files validated
+☐ Database migrations tested
+☐ API endpoints tested
+☐ Frontend assets optimized
+☐ Performance benchmarks met
+☐ Load testing completed
+☐ Security scanning completed
+☐ Code review completed
+
+OPERATIONS:
+☐ Monitoring configured
+☐ Alerting configured
+☐ Logging configured
+☐ Runbooks written
+☐ On-call schedule established
+☐ Escalation procedures documented
+☐ Change management process defined
+☐ Rollback procedures tested
+☐ Disaster recovery plan documented
+
+DOCUMENTATION:
+☐ Installation guide complete
+☐ Configuration guide complete
+☐ User guide complete
+☐ Admin guide complete
+☐ API documentation complete
+☐ Troubleshooting guide complete
+☐ Release notes written
+☐ Known issues documented
+☐ FAQ documented
+
+# POST-DEPLOYMENT CHECKLIST
+
+IMMEDIATE (First 24 hours):
+☐ Verify all services running
+☐ Check error logs for issues
+☐ Monitor performance metrics
+☐ Verify database connectivity
+☐ Test critical user flows
+☐ Confirm monitoring alerts working
+☐ Check backup systems
+☐ Verify user authentication
+☐ Test policy enforcement
+☐ Confirm incident reporting
+
+SHORT TERM (First week):
+☐ Monitor system stability
+☐ Track error rates
+☐ Measure performance trends
+☐ Gather user feedback
+☐ Address critical bugs
+☐ Optimize resource usage
+☐ Refine alert thresholds
+☐ Update documentation
+☐ Conduct security review
+☐ Plan next phase
+
+LONG TERM (Ongoing):
+☐ Regular security audits
+☐ Performance optimization
+☐ Capacity planning
+☐ Feature enhancements
+☐ User training
+☐ Compliance reviews
+☐ Disaster recovery drills
+☐ Cost optimization
+☐ Technology refresh planning
+
+SECTION 3.2: MONITORING & ALERTING
+Monitoring Metrics
+
+YAML
+
+# Prometheus metrics configuration
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'sentinel-api'
+    static_configs:
+      - targets: ['api-server-1:8080', 'api-server-2:8080']
+    metrics_path: '/metrics'
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+        regex: '([^:]+):.*'
+        replacement: '$1'
+
+  - job_name: 'sentinel-database'
+    static_configs:
+      - targets: ['postgres-primary:9187', 'postgres-replica:9187']
+
+  - job_name: 'sentinel-redis'
+    static_configs:
+      - targets: ['redis-master:9121', 'redis-slave:9121']
+
+  - job_name: 'sentinel-endpoints'
+    static_configs:
+      - targets: ['endpoint-metrics:9090']
+
+# Key metrics to monitor
+metrics:
+  - name: http_requests_total
+    description: Total HTTP requests
+    labels: [method, endpoint, status]
+
+  - name: http_request_duration_seconds
+    description: HTTP request duration
+    labels: [method, endpoint, status]
+
+  - name: database_queries_total
+    description: Total database queries
+    labels: [query, status]
+
+  - name: database_query_duration_seconds
+    description: Database query duration
+    labels: [query, status]
+
+  - name: redis_operations_total
+    description: Total Redis operations
+    labels: [operation, status]
+
+  - name: redis_operation_duration_seconds
+    description: Redis operation duration
+    labels: [operation, status]
+
+  - name: endpoint_heartbeats_total
+    description: Total endpoint heartbeats received
+    labels: [platform, version, status]
+
+  - name: endpoint_incidents_total
+    description: Total incidents reported by endpoints
+    labels: [category, severity, status]
+
+  - name: endpoint_blocked_requests_total
+    description: Total requests blocked by endpoints
+    labels: [category, reason]
+
+  - name: system_cpu_usage
+    description: CPU usage percentage
+    labels: [instance]
+
+  - name: system_memory_usage
+    description: Memory usage percentage
+    labels: [instance]
+
+  - name: system_disk_usage
+    description: Disk usage percentage
+    labels: [instance, mountpoint]
+
+  - name: system_network_bytes_total
+    description: Network bytes transferred
+    labels: [instance, direction]
+
+Alert Rules
+
+YAML
+
+# Alert rules configuration
+groups:
+  - name: sentinel-system
+    rules:
+      - alert: HighErrorRate
+        expr: rate(http_requests_total{status=~"5.."}[5m]) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High error rate detected on {{ $labels.instance }}"
+          description: "{{ $labels.instance }} has error rate {{ $value }}%"
+
+      - alert: DatabaseDown
+        expr: up{job="sentinel-database"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Database is down on {{ $labels.instance }}"
+          description: "Database service is not responding on {{ $labels.instance }}"
+
+      - alert: HighLatency
+        expr: histogram_quantile(0.95, http_request_duration_seconds_bucket) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High API latency on {{ $labels.instance }}"
+          description: "95th percentile latency is {{ $value }}s on {{ $labels.instance }}"
+
+      - alert: HighCPUUsage
+        expr: system_cpu_usage > 80
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage on {{ $labels.instance }}"
+          description: "CPU usage is {{ $value }}% on {{ $labels.instance }}"
+
+      - alert: HighMemoryUsage
+        expr: system_memory_usage > 90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage on {{ $labels.instance }}"
+          description: "Memory usage is {{ $value }}% on {{ $labels.instance }}"
+
+      - alert: LowDiskSpace
+        expr: system_disk_usage > 90
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Low disk space on {{ $labels.instance }}"
+          description: "Disk usage is {{ $value }}% on {{ $labels.instance }}"
+
+  - name: sentinel-endpoints
+    rules:
+      - alert: EndpointOffline
+        expr: absent(endpoint_heartbeats_total[10m])
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Endpoint offline: {{ $labels.hostname }}"
+          description: "Endpoint {{ $labels.hostname }} has not sent heartbeat in 10 minutes"
+
+      - alert: HighIncidentRate
+        expr: rate(endpoint_incidents_total{severity="critical"}[5m]) > 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High critical incident rate"
+          description: "{{ $value }} critical incidents per minute detected"
+
+      - alert: HighBlockedRequests
+        expr: rate(endpoint_blocked_requests_total[5m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High blocked request rate"
+          description: "{{ $value }} requests blocked per minute"
+
+      - alert: PolicyComplianceLow
+        expr: endpoint_policy_compliance_ratio < 0.95
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Low policy compliance"
+          description: "Only {{ $value }}% of endpoints compliant with policies"
+
+SECTION 3.3: INCIDENT RESPONSE & RUNBOOKS
+Incident Response Plan
+
+Markdown
+
+# INCIDENT RESPONSE PLAN
+
+## SEVERITY LEVELS
+
+### CRITICAL (P1)
+- Complete system outage
+- Data breach confirmed
+- Active malware infection spreading
+- Critical security vulnerability exploited
+- Response Time: 15 minutes
+
+### HIGH (P2)
+- Partial system outage
+- Suspected data breach
+- Malware detected on multiple endpoints
+- High-risk security vulnerability
+- Response Time: 1 hour
+
+### MEDIUM (P3)
+- Minor feature outage
+- Single endpoint compromise
+- Medium-risk security issue
+- Performance degradation
+- Response Time: 4 hours
+
+### LOW (P4)
+- Cosmetic issues
+- Non-critical errors
+- Feature requests
+- Minor performance issues
+- Response Time: 24 hours
+
+## ESCALATION PATH
+
+Level 1: On-call Engineer → Resolve within SLA
+Level 2: Team Lead → If not resolved in 30 minutes
+Level 3: Engineering Manager → If not resolved in 2 hours
+Level 4: Director of Engineering → If not resolved in 8 hours
+Level 5: CTO → If critical issue persists beyond 24 hours
+
+## COMMUNICATION PLAN
+
+Internal:
+- Slack channel #incidents for real-time updates
+- Email to engineering@company.com for major incidents
+- Status page updates for customer-facing issues
+- Post-mortem meetings for critical incidents
+
+External:
+- Status page for customers
+- Email notifications for affected customers
+- Press releases for major security incidents
+- Regulatory notifications as required
+
+## POST-MORTEM PROCESS
+
+1. Incident Summary
+   - What happened?
+   - When did it happen?
+   - Who was affected?
+
+2. Root Cause Analysis
+   - Technical root cause
+   - Process failures
+   - Human factors
+
+3. Impact Assessment
+   - Systems affected
+   - Users affected
+   - Business impact
+   - Financial impact
+
+4. Resolution Steps
+   - Immediate mitigation
+   - Long-term fix
+   - Verification steps
+
+5. Prevention Measures
+   - Technical improvements
+   - Process changes
+   - Training requirements
+   - Monitoring enhancements
+
+6. Timeline
+   - Detection time
+   - Response time
+   - Resolution time
+   - Verification time
+
+7. Lessons Learned
+   - What went well?
+   - What could be improved?
+   - Action items with owners
+   - Due dates for improvements
+
+Runbook: Endpoint Client Not Reporting
+
+Markdown
+
+# RUNBOOK: ENDPOINT CLIENT NOT REPORTING
+
+## DETECTION
+- Alert: `EndpointOffline`
+- Check: No heartbeat received in 10 minutes
+- Symptoms: 
+  - Device shows as offline in dashboard
+  - No recent incidents from device
+  - No policy updates applied
+
+## IMMEDIATE ACTIONS
+1. Check network connectivity to device
+   ```bash
+   ping <device_ip>
+   telnet <device_ip> 443
+
+    Check endpoint service status remotely
+
+    Bash
+
+    # Windows
+    sc \\<hostname> query SentinelClientService
+
+    # macOS/Linux
+    ssh <user>@<hostname> systemctl status sentinel-client
+
+    Check local logs on device (if accessible)
+
+    Bash
+
+    # Windows
+    Get-WinEvent -LogName "Application" -ProviderName "SentinelClient" -MaxEvents 10
+
+    # macOS
+    log show --predicate 'subsystem == "com.sentinel.client"' --last 1h
+
+    # Linux
+    journalctl -u sentinel-client -n 50 --no-pager
+
+DIAGNOSIS
+
+Common causes:
+
+    Network connectivity issues
+    Service crashed or stopped
+    Configuration errors
+    Certificate issues
+    Resource constraints (CPU/memory/disk)
+    Conflicting software
+    Corrupted installation
+
+RESOLUTION
+
+Based on diagnosis:
+Network Issues
+
+    Check network configuration
+    Verify DNS resolution
+    Test connectivity to server
+    Check firewall rules
+    Restart network services
+
+Service Stopped
+
+    Restart service
+
+    Bash
+
+    # Windows
+    sc \\<hostname> start SentinelClientService
+
+    # macOS/Linux
+    ssh <user>@<hostname> sudo systemctl start sentinel-client
+
+    Check service dependencies
+
+    Verify service configuration
+
+    Check for conflicting services
+
+Configuration Errors
+
+    Verify configuration file syntax
+    Check server URL and credentials
+    Validate policy configuration
+    Reset to default configuration if needed
+
+Certificate Issues
+
+    Check certificate expiration
+    Verify certificate chain
+    Reinstall certificates if needed
+    Check system time synchronization
+
+Resource Constraints
+
+    Check available resources
+    Close unnecessary applications
+    Increase resource limits if possible
+    Consider hardware upgrade
+
+Software Conflicts
+
+    Identify conflicting software
+    Temporarily disable conflicting software
+    Add exclusions if necessary
+    Contact software vendor for compatibility
+
+Corrupted Installation
+
+    Repair installation
+
+    Bash
+
+    # Windows
+    msiexec /fvomus sentinel-client.msi
+
+    # macOS
+    sudo installer -pkg SentinelClient.pkg -target /
+
+    # Linux
+    sudo apt reinstall sentinel-client
+
+    If repair fails, uninstall and reinstall
+
+    Preserve configuration if possible
+
+    Restore from backup if available
+
+VERIFICATION
+
+    Confirm service is running
+    Check for heartbeat in dashboard
+    Verify policy compliance
+    Test incident reporting
+    Monitor for 30 minutes
+
+POST-INCIDENT
+
+    Document root cause
+    Update monitoring/alerting if needed
+    Improve documentation
+    Consider preventive measures
+    Schedule follow-up if needed
+
+text
+
+
+---
+
+## FINAL DELIVERY CHECKLIST
+
+### Before Delivery
+
+CLIENT APPLICATION:
+☐ All features implemented and tested
+☐ Performance benchmarks met
+☐ Security audit completed
+☐ Installation packages built and signed
+☐ Documentation complete
+☐ Compatibility testing done
+☐ Localization support implemented
+☐ Accessibility compliance verified
+☐ Regression testing passed
+☐ User acceptance testing completed
+
+DASHBOARD APPLICATION:
+☐ All features implemented and tested
+☐ Performance optimized
+☐ Security hardening complete
+☐ Responsive design verified
+☐ Browser compatibility tested
+☐ Accessibility compliance verified
+☐ Documentation complete
+☐ User training materials ready
+☐ Demo environment prepared
+☐ Load testing completed
+
+INFRASTRUCTURE:
+☐ Production environment ready
+☐ Backup systems configured
+☐ Monitoring and alerting active
+☐ Disaster recovery plan documented
+☐ Security controls implemented
+☐ Compliance requirements met
+☐ Cost optimization completed
+☐ Scalability tested
+☐ High availability verified
+☐ Documentation complete
+
+OPERATIONS:
+☐ Runbooks written and reviewed
+☐ On-call schedule established
+☐ Escalation procedures documented
+☐ Incident response plan ready
+☐ Change management process defined
+☐ Deployment automation working
+☐ Rollback procedures tested
+☐ Maintenance windows planned
+☐ Support procedures documented
+☐ Training completed
+
+DOCUMENTATION:
+☐ System architecture documented
+☐ Installation guide complete
+☐ Configuration guide complete
+☐ User guide complete
+☐ Admin guide complete
+☐ API documentation complete
+☐ Troubleshooting guide complete
+☐ Release notes written
+☐ Known issues documented
+☐ FAQ documented
+
+LEGAL & COMPLIANCE:
+☐ Privacy policy finalized
+☐ Terms of service finalized
+☐ Data handling procedures documented
+☐ Incident response procedures documented
+☐ Data breach notification plan ready
+☐ Audit logs configured
+☐ Compliance requirements mapped
+☐ Regular audits scheduled
+☐ Legal review completed
+☐ Insurance coverage verified
+
+text
+
+
+### Delivery Package
+
+DELIVERY PACKAGE CONTENTS:
+
+    EXECUTIVE SUMMARY
+        Project overview
+        Key features
+        Benefits
+        Success metrics
+
+    TECHNICAL DOCUMENTATION
+        System architecture
+        Component specifications
+        API documentation
+        Data model
+        Security architecture
+
+    INSTALLATION PACKAGES
+        Windows MSI installer
+        macOS DMG package
+        Linux DEB/RPM packages
+        Installation scripts
+        Configuration templates
+
+    ADMINISTRATION TOOLS
+        Dashboard application
+        CLI tools
+        API clients
+        Monitoring dashboards
+        Alerting configurations
+
+    OPERATIONAL DOCUMENTATION
+        Runbooks
+        Incident response plan
+        Disaster recovery plan
+        Change management process
+        Support procedures
+
+    USER DOCUMENTATION
+        User guide
+        Quick start guide
+        Video tutorials
+        FAQ
+        Troubleshooting guide
+
+    TRAINING MATERIALS
+        Administrator training
+        Security analyst training
+        End-user awareness training
+        Presentation slides
+        Hands-on labs
+
+    LEGAL DOCUMENTS
+        License agreement
+        Privacy policy
+        Terms of service
+        Compliance certifications
+        Warranty information
+
+    SUPPORT INFORMATION
+        Support contact details
+        Support hours
+        Escalation procedures
+        Knowledge base access
+        Community forum access
+
+text
+
+
+---
+
+## SUCCESS METRICS
+
+### Technical Metrics
+
+PERFORMANCE:
+
+    Dashboard load time: < 2 seconds (target: < 1s)
+    API response time (p95): < 200ms (target: < 100ms)
+    Endpoint detection latency: < 1 second (target: < 500ms)
+    Policy distribution time: < 5 minutes (target: < 2 minutes)
+    Incident reporting time: < 30 seconds (target: < 10 seconds)
+
+RELIABILITY:
+
+    System uptime: 99.9% (target: 99.95%)
+    Endpoint compliance: 95%+ (target: 98%+)
+    Backup success rate: 100%
+    Recovery time objective (RTO): < 1 hour
+    Recovery point objective (RPO): < 15 minutes
+
+SCALABILITY:
+
+    Endpoints supported: 10,000+ (Phase 1: 1,000)
+    Concurrent users: 500+ (Phase 1: 50)
+    Incidents/day capacity: 100,000+ (Phase 1: 10,000)
+    Database size: < 100GB for 12 months data
+    Network bandwidth: < 100Mbps for 1,000 endpoints
+
+SECURITY:
+
+    Vulnerabilities patched: 100%
+    Security incidents: 0 critical in first 30 days
+    Compliance violations: 0
+    Data breaches: 0
+    Unauthorized access: 0
+
+text
+
+
+### Business Metrics
+
+ADOPTION:
+
+    Endpoint deployment: 95%+ in target organizations
+    Dashboard active users: 80%+ of security team
+    Policy adoption: 90%+ of recommended policies
+    Training completion: 95%+ of targeted users
+    User satisfaction: 4.5/5+ in surveys
+
+IMPACT:
+
+    Security incidents prevented: Track and report
+    Mean time to detect (MTTD): < 1 hour (target: < 30 minutes)
+    Mean time to respond (MTTR): < 4 hours (target: < 2 hours)
+    Compliance violations prevented: Track and report
+    Cost savings from prevented incidents: Calculate ROI
+
+COST:
+
+    Total cost of ownership (TCO): Calculate and optimize
+    Cost per endpoint: Target < $50/year
+    Support cost per incident: Target < $100
+    Training cost per user: Target < $50
+    ROI calculation: Based on risk mitigation
+
+text
+
+
+---
+
+## CONCLUSION
+
+This comprehensive specification provides everything needed to develop, deploy, and operate an enterprise-grade endpoint security platform comparable to Cisco's offerings. The solution includes:
+
+1. **Secure Endpoint Client**: For Windows, macOS, and Linux with full management capabilities
+2. **Administrative Dashboard**: For centralized management, monitoring, and reporting
+3. **Deployment Strategy**: Phased rollout with comprehensive checklists
+4. **Monitoring & Alerting**: Comprehensive metrics and alert rules
+5. **Incident Response**: Detailed runbooks and response plans
+6. **Delivery Package**: Complete set of deliverables for handoff
+
+**Next Steps:**
+1. Review and approve this specification
+2. Assemble development team
+3. Set up development infrastructure
+4. Begin implementation according to phased plan
+5. Conduct regular reviews and adjust as needed
+
+**Success depends on:**
+- Strict adherence to security best practices
+- Comprehensive testing before deployment
+- Clear operational procedures
+- Strong monitoring and alerting
+- Excellent documentation
+- Effective user training
+
+---
+
+**Document Version:** 1.0  
+**Status:** Ready for Implementation  
+**Last Updated:** 2024  
+**Prepared For:** Enterprise Security Team
+

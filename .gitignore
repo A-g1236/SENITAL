@@ -1,0 +1,57 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Next.js & Build artifacts
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+
+# Database & SQLite
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Environment
+.env
+.env.local
+.env.production
+*.env.local
+
+# Editors & IDEs
+.vscode/
+.idea/
+.vs/
+*.swp
+*.swo
+*.tmp
+
+# Logs
+*.log
+npm-debug.log*
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+**/venv/
+**/.venv/
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Rust build artifacts
+**/target/
