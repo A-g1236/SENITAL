@@ -28,18 +28,30 @@ export default function SentinelForensicsView() {
   const [clustersLoading, setClustersLoading] = useState(true);
 
   // Activity tracking state
-  const [activities, setActivities] = useState<any[]>([]);
+  const [activities, setActivities] = useState<Array<{ id?: string; timestamp?: string; appName?: string; windowTitle?: string; url?: string; durationSeconds?: number }>>([]);
   const [activitiesLoading, setActivitiesLoading] = useState(false);
 
   // Auto-load clusters once on mount and on `by` change
   useEffect(() => {
     let cancelled = false;
-    setClustersLoading(true);
-    sentinelFetch<{ clusters: SentinelCluster[] }>(`/forensics/correlate?by=${by}`)
-      .then((d) => { if (!cancelled) setClusters(d.clusters); })
-      .catch((e) => { if (!cancelled) toast.error((e as Error).message); })
-      .finally(() => { if (!cancelled) setClustersLoading(false); });
-    return () => { cancelled = true; };
+    const loadClusters = async () => {
+      setClustersLoading(true);
+      try {
+        const d = await sentinelFetch<{ clusters: SentinelCluster[] }>(`/forensics/correlate?by=${by}`);
+        if (!cancelled) setClusters(d.clusters);
+      } catch (e) {
+        if (!cancelled) toast.error((e as Error).message);
+      } finally {
+        if (!cancelled) setClustersLoading(false);
+      }
+    };
+    const id = requestAnimationFrame(() => {
+      void loadClusters();
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(id);
+    };
   }, [by]);
 
   const fetchTimeline = async () => {
@@ -49,7 +61,7 @@ export default function SentinelForensicsView() {
     try {
       const d = await sentinelFetch<SentinelTimeline>(`/forensics/users/${encodeURIComponent(username.trim())}/timeline`);
       setTimeline(d);
-      const acts = await sentinelFetch<{ activities: any[] }>(`/forensics/users/${encodeURIComponent(username.trim())}/activity`);
+      const acts = await sentinelFetch<{ activities: Array<{ id?: string; timestamp?: string; appName?: string; windowTitle?: string; url?: string; durationSeconds?: number }> }>(`/forensics/users/${encodeURIComponent(username.trim())}/activity`);
       setActivities(acts.activities || []);
     } catch (e) {
       toast.error((e as Error).message);
@@ -139,9 +151,9 @@ export default function SentinelForensicsView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {activities.map((a: any) => (
-                    <tr key={a.id}>
-                      <td className="py-2 pr-4 text-[11px] font-mono text-slate-500 whitespace-nowrap">{new Date(a.timestamp).toLocaleString()}</td>
+                  {activities.map((a, idx) => (
+                    <tr key={a.id || idx}>
+                      <td className="py-2 pr-4 text-[11px] font-mono text-slate-500 whitespace-nowrap">{a.timestamp ? new Date(a.timestamp).toLocaleString() : "—"}</td>
                       <td className="py-2 pr-4 text-[11px] font-medium text-slate-700 whitespace-nowrap">{a.appName || "Unknown"}</td>
                       <td className="py-2 pr-4 text-[11px] text-slate-600 max-w-[200px] truncate">{a.windowTitle || "—"}</td>
                       <td className="py-2 pr-4 text-[11px] text-slate-500 max-w-[200px] truncate">{a.url || "—"}</td>
@@ -195,10 +207,10 @@ export default function SentinelForensicsView() {
               {clusters.slice(0, 25).map((c) => (
                 <tr key={c.key}>
                   <td className="py-2 pr-4 text-[11px] font-mono text-slate-700 max-w-[260px] truncate">{c.key}</td>
-                  <td className="py-2 pr-4 text-[11px] font-mono text-slate-600 tabular-nums">{c.count}</td>
-                  <td className="py-2 pr-4 text-[11px] font-mono text-slate-600 tabular-nums">{c.totalRisk}</td>
-                  <td className="py-2 pr-4 text-[11px] font-mono text-slate-600 tabular-nums">{c.avgRisk.toFixed(1)}</td>
-                  <td className="py-2 text-[11px] font-mono text-rose-500 tabular-nums">{c.blocked}</td>
+                  <td className="py-2 pr-4 text-[11px] font-mono text-slate-600 dark:text-slate-300 tabular-nums">{c.count ?? 0}</td>
+                  <td className="py-2 pr-4 text-[11px] font-mono text-slate-600 dark:text-slate-300 tabular-nums">{c.totalRisk ?? 0}</td>
+                  <td className="py-2 pr-4 text-[11px] font-mono text-slate-600 dark:text-slate-300 tabular-nums">{(c.avgRisk ?? 0).toFixed(1)}</td>
+                  <td className="py-2 text-[11px] font-mono text-rose-500 tabular-nums">{c.blocked ?? 0}</td>
                 </tr>
               ))}
             </tbody>

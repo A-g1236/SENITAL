@@ -1,50 +1,39 @@
-# Sentinel Endpoint Agent - Professional Installation Script for Windows
-# Version: 1.0.0
-# Copyright (c) 2026 Sentinel Enterprise
-
+param(
+    [string]$ServerUrl = $env:SENTINEL_SERVER_URL,
+    [string]$ApiKey = $env:SENTINEL_API_KEY,
+    [switch]$InstallScheduledTask
+)
 $ErrorActionPreference = "Stop"
 
-$serverUrl = $env:SENTINEL_SERVER_URL
-if (-not $serverUrl) { $serverUrl = "http://127.0.0.1:8000" }
+if (-not $ServerUrl) { throw "Pass -ServerUrl or set SENTINEL_SERVER_URL." }
+if (-not $ApiKey -or $ApiKey -eq "sk_sentinel_demo") { throw "Pass a real enrollment key with -ApiKey or SENTINEL_API_KEY; demo keys are not accepted." }
 
-$apiKey = $env:SENTINEL_API_KEY
-if (-not $apiKey) { $apiKey = "sk_sentinel_demo" }
-
-Write-Host "========================================================" -ForegroundColor Cyan
-Write-Host "            SENTINEL ENTERPRISE ENDPOINT CLIENT          " -ForegroundColor Cyan
-Write-Host "========================================================" -ForegroundColor Cyan
-Write-Host ""
-Write-Host "Checking system compatibility..."
-
-$cfgDir = [System.IO.Path]::Combine($env:USERPROFILE, ".sentinel")
-if (-not (Test-Path $cfgDir)) {
-    New-Item -ItemType Directory -Path $cfgDir | Out-Null
+$AgentRoot = $PSScriptRoot
+$PythonCommand = Get-Command python -ErrorAction SilentlyContinue
+if (-not $PythonCommand) { $PythonCommand = Get-Command py -ErrorAction Stop }
+$Python = $PythonCommand.Source
+$VenvPython = Join-Path $AgentRoot ".venv\Scripts\python.exe"
+if (-not (Test-Path $VenvPython)) {
+    if ($PythonCommand.Name -eq "py.exe") { & $Python -3 -m venv (Join-Path $AgentRoot ".venv") }
+    else { & $Python -m venv (Join-Path $AgentRoot ".venv") }
 }
+& $VenvPython -m pip install --upgrade pip
+& $VenvPython -m pip install -e $AgentRoot
 
-$cfgFile = [System.IO.Path]::Combine($cfgDir, "config.json")
-$configJson = @{
-    server_url = $serverUrl
-    api_key = $apiKey
-    poll_interval_ms = 500
-    enable_clipboard = $true
-    enable_network = $true
-    log_level = "INFO"
-} | ConvertTo-Json
+$ConfigDir = Join-Path $env:USERPROFILE ".sentinel"
+New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
+$Config = @{ server_url = $ServerUrl; api_key = $ApiKey; poll_interval_ms = 500; enable_clipboard = $true; enable_network = $true; log_level = "INFO" }
+$ConfigJson = $Config | ConvertTo-Json
+[System.IO.File]::WriteAllText((Join-Path $ConfigDir "config.json"), $ConfigJson, [System.Text.UTF8Encoding]::new($false))
 
-Set-Content -Path $cfgFile -Value $configJson
-
-Write-Host "Configuring agent credentials and server bindings..." -ForegroundColor Yellow
-Write-Host "Config saved to: $cfgFile"
-
-# Run user-level setup
-try {
-    Write-Host "Installing Python agent packages locally..." -ForegroundColor Yellow
-    & pip install --user -e . --quiet
-} catch {
-    Write-Host "Warning: pip installation encountered an issue. Proceeding with configuration." -ForegroundColor DarkYellow
+if ($InstallScheduledTask) {
+    $Action = New-ScheduledTaskAction -Execute $VenvPython -Argument "-m sentinel_agent.agent" -WorkingDirectory $AgentRoot
+    $Trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+    $Principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
+    Register-ScheduledTask -TaskName "Sentinel Endpoint Agent" -Action $Action -Trigger $Trigger -Principal $Principal -Description "Sentinel user-session endpoint monitoring" -Force | Out-Null
+    Start-ScheduledTask -TaskName "Sentinel Endpoint Agent"
+    Write-Host "Scheduled task installed. Hosts-file and firewall enforcement require an elevated deployment."
+} else {
+    Write-Host "Installed. Run: $VenvPython -m sentinel_agent.agent"
 }
-
-Write-Host ""
-Write-Host "✓ Sentinel Endpoint Agent installation completed successfully." -ForegroundColor Green
-Write-Host "✓ Local monitoring service is active and linked." -ForegroundColor Green
-Write-Host ""
+Write-Host "Configuration saved to $ConfigDir\config.json"

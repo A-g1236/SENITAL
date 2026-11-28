@@ -61,7 +61,9 @@ export function ChatInterface() {
   useEffect(() => {
     const piiRegex = /([a-z0-9._%+-]+@|sk-|Project |(\d{1,3}\.){3}\d{1,3})/gi;
     const haystack = inputText + "\n" + attachments.map(a => a.content).join("\n");
-    setDetectedCount(haystack.match(piiRegex)?.length ?? 0);
+    const count = haystack.match(piiRegex)?.length ?? 0;
+    const id = requestAnimationFrame(() => setDetectedCount(count));
+    return () => cancelAnimationFrame(id);
   }, [inputText, attachments]);
 
   // Scroll to bottom when messages change
@@ -100,24 +102,38 @@ export function ChatInterface() {
     try {
       // Simulate typing indicator for non-streaming backend
       setIsTyping(true);
-      const data = await secureFetch("/v1/chat/completions", {
+      const data = await secureFetch("/api/v1/chat/completions", {
         method: "POST",
         body: JSON.stringify({ model: activeModel, messages: history }),
-      }) as { choices: Array<{ message: { content: string; redacted?: boolean | { [type: string]: number } } }> };
+      }) as {
+        choices?: Array<{ message?: { content?: string; redacted?: boolean | { [type: string]: number } } }>;
+        redacted?: boolean | { [type: string]: number };
+        blocked?: boolean;
+        message?: string;
+        detail?: string;
+      };
       setIsTyping(false);
+
+      const choiceMessage = data.choices?.[0]?.message;
+      const content =
+        choiceMessage?.content ??
+        data.message ??
+        data.detail ??
+        (data.blocked ? "Request blocked by SENITAL DLP policy." : "No response returned from gateway.");
+      const redacted = choiceMessage?.redacted ?? data.redacted;
 
       addMessage({
         id: Date.now() + 1,
         role: "assistant",
-        content: data.choices[0].message.content,
-        redacted: data.choices[0].message.redacted,
+        content,
+        redacted,
       });
-    } catch {
+    } catch (err) {
       setIsTyping(false);
       addMessage({
         id: Date.now() + 1,
         role: "assistant",
-        content: "Connection refused. Secure gateway unavailable.",
+        content: err instanceof Error && err.message ? err.message : "Connection refused. Secure gateway unavailable.",
       });
     } finally {
       setIsScrubbing(false);
@@ -129,7 +145,7 @@ export function ChatInterface() {
       {/* Header */}
       <header className="h-14 border-b border-border bg-background flex items-center justify-between px-6 z-30">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold tracking-tight text-foreground">Shield</span>
+          <span className="text-sm font-semibold tracking-tight text-foreground">SENITAL</span>
           <span className="text-[11px] text-muted-foreground/70 hidden sm:inline">Secure AI Workspace</span>
         </div>
         <div className="flex items-center gap-2">

@@ -21,7 +21,7 @@ function SignUpContent() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  const [inviteDetails, setInviteDetails] = useState<any>(null);
+  const [inviteDetails, setInviteDetails] = useState<{ email?: string; orgName?: string; role?: string } | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -37,9 +37,9 @@ function SignUpContent() {
           const data = await res.json();
           setInviteDetails(data);
           setEmail(data.email);
-          setOrgName(data.orgName);
-        } catch (err: any) {
-          setError(err.message);
+          setOrgName(data.orgName || "Default Organization");
+        } catch (err: unknown) {
+          setError(err instanceof Error ? err.message : "Failed to load invitation");
         }
       };
       fetchInvite();
@@ -138,8 +138,8 @@ function SignUpContent() {
         }, 3000);
       }
 
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Sign up failed");
     } finally {
       setLoading(false);
     }
@@ -163,7 +163,7 @@ function SignUpContent() {
                 <Shield className="w-5 h-5" />
               </div>
               <div>
-                <span className="text-lg font-semibold tracking-tight text-foreground">SHIELD<span className="text-emerald-600">.ai</span></span>
+                <span className="text-lg font-semibold tracking-tight text-foreground">SENITAL<span className="text-emerald-600">.ai</span></span>
                 <div className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Provisioning System</div>
               </div>
             </div>
@@ -173,7 +173,7 @@ function SignUpContent() {
               <span className="text-emerald-600">is isolated.</span>
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed max-w-sm mb-8">
-              ShieldAI creates a cryptographically isolated tenant for your company. No data crosses organizational boundaries.
+              SENITAL creates a cryptographically isolated tenant for your company. No data crosses organizational boundaries.
             </p>
 
             <div className="space-y-3">
@@ -195,7 +195,7 @@ function SignUpContent() {
 
           <div className="p-8 border-t border-border">
             <p className="text-[11px] text-muted-foreground/70">
-              © 2026 Shield.ai — Multi-tenant Zero-Trust Architecture.
+              © 2026 SENITAL — Multi-tenant Zero-Trust Architecture.
             </p>
           </div>
         </div>
@@ -212,7 +212,7 @@ function SignUpContent() {
 
                 <h1 className="text-xl font-semibold text-foreground mb-2">Organization Provisioned</h1>
                 <p className="text-sm text-muted-foreground mb-7">
-                  Your isolated ShieldAI tenant has been created. Save these details — they're required for desktop app setup.
+                  Your isolated ShieldAI tenant has been created. Save these details — they&apos;re required for desktop app setup.
                 </p>
 
                 {/* Org Details Card */}
@@ -284,7 +284,7 @@ function SignUpContent() {
               <Shield className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-lg font-semibold tracking-tight text-foreground">SHIELD<span className="text-emerald-600">.ai</span></span>
+              <span className="text-lg font-semibold tracking-tight text-foreground">SENITAL<span className="text-emerald-600">.ai</span></span>
               <div className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Provisioning System</div>
             </div>
           </div>
@@ -314,7 +314,7 @@ function SignUpContent() {
 
         <div className="p-8 border-t border-border">
           <p className="text-[11px] text-muted-foreground/70">
-            © 2026 Shield.ai — Multi-tenant Zero-Trust Security.
+            © 2026 SENITAL — Multi-tenant Zero-Trust Security.
           </p>
         </div>
       </div>

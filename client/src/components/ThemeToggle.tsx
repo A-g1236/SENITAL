@@ -10,12 +10,13 @@ export function ThemeToggle({ className }: { className?: string }) {
     const saved = localStorage.getItem("shield_theme") as "light" | "dark" | null;
     const isDark = saved === "dark" || (!saved && window.matchMedia("(prefers-color-scheme: dark)").matches);
     const initialTheme = isDark ? "dark" : "light";
-    setTheme(initialTheme);
     if (isDark) {
       document.documentElement.classList.add("dark");
     } else {
       document.documentElement.classList.remove("dark");
     }
+    const id = requestAnimationFrame(() => setTheme(initialTheme));
+    return () => cancelAnimationFrame(id);
   }, []);
 
   const toggle = () => {

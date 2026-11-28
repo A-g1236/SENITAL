@@ -20,7 +20,8 @@ CONFIG_FILE = CONFIG_DIR / "config.json"
 @dataclass
 class AgentConfig:
     server_url: str = "http://127.0.0.1:8000"
-    api_key: str = "sk_sentinel_demo"
+    # Enrollment credentials must be supplied by an operator or environment.
+    api_key: str = ""
     poll_interval_ms: int = 500
     heartbeat_interval_s: int = 60
     hostname: str = field(default_factory=socket.gethostname)
@@ -54,7 +55,7 @@ def load_config(path: Path = CONFIG_FILE) -> AgentConfig:
     cfg = AgentConfig()
     if path.exists():
         try:
-            data = json.loads(path.read_text())
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
             for k, v in data.items():
                 if hasattr(cfg, k):
                     setattr(cfg, k, v)

@@ -31,7 +31,7 @@ export function ChatHeader() {
         <Bot className="w-4 h-4 text-indigo-600" />
         <Select 
             value={activeModel} 
-            onValueChange={(val) => setActiveModel(val as any)}
+            onValueChange={(val) => setActiveModel(val as Parameters<typeof setActiveModel>[0])}
         >
           <SelectTrigger className="w-[200px] bg-slate-50 border-white/5 text-xs font-bold uppercase tracking-tight text-slate-800 focus:ring-1 focus:ring-indigo-600/20 rounded-xl py-5 shadow-sm">
             <SelectValue placeholder="Select Intelligence" />

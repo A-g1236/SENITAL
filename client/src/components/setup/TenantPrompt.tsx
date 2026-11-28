@@ -18,8 +18,7 @@ export function TenantPrompt({ onComplete }: { onComplete: (orgId: string) => vo
     setError("");
 
     try {
-      // @ts-ignore
-      if (typeof window !== 'undefined' && window.__TAURI__) {
+      if (typeof window !== 'undefined' && (window as Window & { __TAURI__?: unknown }).__TAURI__) {
         console.log("Initializing tenant sidecar for:", orgId);
         const { invoke } = await import("@tauri-apps/api/core");
         await invoke("init_tenant", { orgId: orgId.trim() });
@@ -27,9 +26,9 @@ export function TenantPrompt({ onComplete }: { onComplete: (orgId: string) => vo
       
       localStorage.setItem("shield_org_id", orgId.trim());
       onComplete(orgId.trim());
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Failed to initialize tenant:", err);
-      setError(err.message || "Failed to initialize secure environment.");
+      setError(err instanceof Error ? err.message : "Failed to initialize secure environment.");
     } finally {
       setLoading(false);
     }

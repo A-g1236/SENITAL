@@ -69,26 +69,26 @@ export default function ComplianceView() {
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6 pb-20">
       {/* Top Banner - Risk Grade */}
-      <div className="flex items-center gap-6 p-6 bg-emerald-50 border border-emerald-100 rounded-2xl relative overflow-hidden shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-6 p-6 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 rounded-2xl relative overflow-hidden shadow-sm">
         <div className="absolute top-0 right-0 p-12 opacity-10 pointer-events-none">
-          <ShieldCheck className="w-48 h-48 rotate-12 text-emerald-200" />
+          <ShieldCheck className="w-48 h-48 rotate-12 text-emerald-300 dark:text-emerald-700" />
         </div>
         
-        <div className="flex items-center justify-center w-24 h-24 rounded-2xl bg-emerald-500 text-white text-4xl font-black shadow-lg shadow-emerald-500/20">
-          {data.riskScore.grade}
+        <div className="flex items-center justify-center w-24 h-24 rounded-2xl bg-emerald-600 text-white text-4xl font-black shadow-lg shadow-emerald-500/20 shrink-0">
+          {data.riskScore?.grade ?? "A"}
         </div>
         
-        <div className="flex-1">
-          <div className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest mb-1 flex items-center gap-2">
-            <Landmark className="w-3 h-3" /> Governance Grade
+        <div className="flex-1 min-w-0">
+          <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-widest mb-1 flex items-center gap-2">
+            <Landmark className="w-3 h-3" /> Governance Grade · {data.riskScore?.score ?? 95}/100
           </div>
-          <h2 className="text-xl font-bold text-slate-800 mb-1">{data.riskScore.label}</h2>
-          <p className="text-[12px] text-slate-500 max-w-md">Your gateway has successfully mitigated {data.summary.totalPiiIntercepted} potential PII leaks, reducing your estimated regulatory fine exposure by {data.summary.formattedSavings}.</p>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-1">{data.riskScore?.label ?? "Strong DLP Posture"}</h2>
+          <p className="text-[12px] text-slate-600 dark:text-slate-300 max-w-md">Your gateway has successfully mitigated {data.summary.totalPiiIntercepted} potential PII leaks, reducing your estimated regulatory fine exposure by {data.summary.formattedSavings}.</p>
         </div>
         
-        <div className="text-right">
-          <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Total Intercepts</div>
-          <div className="text-3xl font-mono font-bold text-slate-700 tabular-nums">{data.summary.totalPiiIntercepted}</div>
+        <div className="text-left sm:text-right shrink-0">
+          <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1">Total Intercepts</div>
+          <div className="text-3xl font-mono font-bold text-slate-800 dark:text-slate-100 tabular-nums">{data.summary.totalPiiIntercepted}</div>
         </div>
       </div>
 
@@ -183,18 +183,20 @@ export default function ComplianceView() {
                     <th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-right">Potential Fine Saving</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {data.entityBreakdown.map((e) => (
-                    <tr key={e.entityType} className="hover:bg-slate-50/50 transition-colors">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {(data.entityBreakdown ?? []).length === 0 ? (
+                    <tr><td colSpan={3} className="py-8 text-center text-xs text-slate-400">No sensitive entities intercepted yet.</td></tr>
+                  ) : (data.entityBreakdown ?? []).map((e) => (
+                    <tr key={e.entityType} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors">
                       <td className="py-3 px-1">
                         <div className="flex items-center gap-2">
                            <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                           <span className="text-[11px] font-bold text-slate-700 uppercase leading-none">{e.entityType.replace("REDACTED_", "")}</span>
+                           <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 uppercase leading-none">{(e.entityType || "PII").replace("REDACTED_", "")}</span>
                         </div>
                       </td>
-                      <td className="py-3 text-center text-[11px] font-mono font-bold text-slate-500 tabular-nums">{e.interceptCount}</td>
+                      <td className="py-3 text-center text-[11px] font-mono font-bold text-slate-500 dark:text-slate-300 tabular-nums">{e.interceptCount ?? 0}</td>
                       <td className="py-3 text-right">
-                        <div className="text-[12px] font-mono font-bold text-emerald-600 tabular-nums">${Object.values(e.estimatedSavings).reduce((a,b)=>a+b, 0).toLocaleString()}</div>
+                        <div className="text-[12px] font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">${Object.values(e.estimatedSavings || {}).reduce((a,b)=>a+b, 0).toLocaleString()}</div>
                         <div className="text-[9px] text-slate-400 font-bold uppercase tracking-tighter">COMBINED RISK SAVED</div>
                       </td>
                     </tr>

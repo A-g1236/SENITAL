@@ -20,6 +20,11 @@ import threading
 import time
 from pathlib import Path
 
+try:
+    import psutil
+except ImportError:
+    psutil = None
+
 # Share the backend's detection engine if importable; fall back to bundled.
 try:
     BACKEND_ROOT = Path(__file__).resolve().parents[2] / "backend"
@@ -34,9 +39,8 @@ from .clipboard import ClipboardUnavailable, get_reader
 from .client import SentinelClient
 from .config import AgentConfig, load_config
 from .heartbeat import HeartbeatManager
-from .network import NetworkMonitor
-from .clipboard import ClipboardMonitor
-from .active_window import ActiveWindowMonitor
+from .network import NetworkMonitor, block_domain, unblock_domain, valid_domain
+from .active_window import ActiveWindowMonitor, is_shadow_ai_window
 from .fs_monitor import FileSystemMonitor
 from .process_monitor import ProcessMonitor
 from .usb_monitor import USBMonitor
@@ -47,6 +51,29 @@ from .discovery_monitor import DiscoveryMonitor
 from .remote_desktop import RemoteDesktop
 
 log = logging.getLogger("sentinel.agent")
+
+
+def _restrict_quarantine_acl(path: Path) -> bool:
+    """Limit Windows quarantine access to SYSTEM and local Administrators."""
+    if platform.system() != "Windows":
+        return True
+    try:
+        import subprocess
+        result = subprocess.run(
+            ["icacls", str(path), "/inheritance:r", "/grant:r",
+             "*S-1-5-18:(F)", "*S-1-5-32-544:(F)"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if result.returncode != 0:
+            log.warning("Quarantine ACL restriction degraded for %s: %s", path, (result.stderr or result.stdout).strip())
+            return False
+        return True
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log.warning("Quarantine ACL restriction unavailable for %s: %s", path, e)
+        return False
 
 
 def _setup_logging(level: str) -> None:
@@ -67,6 +94,12 @@ class SentinelAgent:
         self._engine = DetectionEngine()
         self._client = SentinelClient(self.config.server_url, self.config.api_key)
         self._last_hash: str | None = None
+        self._blocked_domains: set[str] = set()
+        self._applied_blocked_domains: set[str] = set()
+        self._blocked_apps: set[str] = set()
+        self._policy_blocked_processes = {p.lower() for p in self.config.blocked_processes if isinstance(p, str)}
+        self._enforcement_level = "monitor"
+        self._shadow_window_last_report = 0.0
 
         # ── Clipboard ─────────────────────────────────────
         try:
@@ -212,8 +245,38 @@ class SentinelAgent:
         log.info("Received policy update: version=%s", policy.get("version", "?"))
         # Update blocked process list
         blocked = policy.get("blockedProcesses", [])
-        if blocked:
-            self._process_monitor.update_blocked_list(blocked)
+        if not isinstance(blocked, (list, tuple, set)):
+            blocked = []
+        domains = policy.get("blockedDomains", [])
+        apps = policy.get("blockedApps", [])
+        if not isinstance(domains, (list, tuple, set)):
+            domains = []
+        if not isinstance(apps, (list, tuple, set)):
+            apps = []
+        new_domains = ({d.strip().rstrip(".").lower() for d in domains if isinstance(d, str) and valid_domain(d)}
+                       if "blockedDomains" in policy else set(self._blocked_domains))
+        if "blockedApps" in policy:
+            self._blocked_apps = {a.strip().lower() for a in apps if isinstance(a, str) and a.strip()}
+        if "blockedProcesses" in policy:
+            self._policy_blocked_processes = {p.strip().lower() for p in blocked if isinstance(p, str) and p.strip()}
+        blocked_processes = set(self._policy_blocked_processes)
+        self._blocked_domains = new_domains
+        self._network_monitor.update_blocked_domains(new_domains)
+        level = str(policy.get("enforcementLevel", self._enforcement_level)).lower()
+        self._enforcement_level = level if level in {"monitor", "warn", "block"} else "monitor"
+        self._process_monitor.update_blocked_list(list(blocked_processes | (self._blocked_apps if self._enforcement_level == "block" else set())))
+        self._process_monitor.set_enforcement(self._enforcement_level == "block")
+        if self._enforcement_level == "block":
+            for domain in self._applied_blocked_domains - new_domains:
+                unblock_domain(domain)
+            failed = [d for d in new_domains if not block_domain(d)]
+            self._applied_blocked_domains = new_domains - set(failed)
+            if failed:
+                log.warning("hosts_blocking degraded for %d policy domains (administrator/root access may be required)", len(failed))
+        else:
+            for domain in self._applied_blocked_domains:
+                unblock_domain(domain)
+            self._applied_blocked_domains.clear()
         # Update block threshold
         if "blockThreshold" in policy:
             self.config.block_threshold = policy["blockThreshold"]
@@ -266,30 +329,14 @@ class SentinelAgent:
         elif cmd_type == "run_scan":
             log.info("Full system scan requested...")
         elif cmd_type == "execute":
-            payload = cmd.get("payload", "")
-            log.info("Executing remote command: %s", payload)
-            if payload:
-                try:
-                    import subprocess
-                    result = subprocess.run(payload, shell=True, capture_output=True, text=True, timeout=30)
-                    output = result.stdout + result.stderr
-                    
-                    self._client.scan_and_report(
-                        content=output[:4096] if output else "Command executed successfully with no output.",
-                        destination="remote_command_result",
-                        source="remote_execution",
-                        hostname=self.config.hostname,
-                        username=self.config.username,
-                    )
-                except Exception as e:
-                    log.error("Command execution failed: %s", e)
-                    self._client.scan_and_report(
-                        content=f"Command execution failed: {e}",
-                        destination="remote_command_result",
-                        source="remote_execution",
-                        hostname=self.config.hostname,
-                        username=self.config.username,
-                    )
+            log.warning("Rejected arbitrary remote execute command; only named diagnostic actions are supported")
+            self._client.scan_and_report(
+                content="Command execution rejected: arbitrary remote commands are not permitted",
+                destination="remote_command_result",
+                source="remote_execution",
+                hostname=self.config.hostname,
+                username=self.config.username,
+            )
         elif cmd_type == "start_stream":
             if not self._remote_desktop:
                 self._remote_desktop = RemoteDesktop(self._client, self._heartbeat._device_id)
@@ -320,33 +367,7 @@ class SentinelAgent:
                 self._remote_desktop.handle_input(cmd.get("payload", {}))
                 
         elif cmd_type == "deploy_patch":
-            script_payload = cmd.get("payload", "")
-            log.warning("Received Remote Patch Deployment")
-            if script_payload:
-                try:
-                    import subprocess, tempfile, os
-                    ext = ".ps1" if platform.system() == "Windows" else ".sh"
-                    with tempfile.NamedTemporaryFile(suffix=ext, delete=False, mode="w") as f:
-                        f.write(script_payload)
-                        script_path = f.name
-                    
-                    if platform.system() != "Windows":
-                        os.chmod(script_path, 0o700)
-                        
-                    cmd_arr = ["powershell", "-ExecutionPolicy", "Bypass", "-File", script_path] if platform.system() == "Windows" else ["bash", script_path]
-                    result = subprocess.run(cmd_arr, capture_output=True, text=True, timeout=120)
-                    output = result.stdout + result.stderr
-                    os.unlink(script_path)
-                    
-                    self._client.scan_and_report(
-                        content=output[:4096] if output else "Patch script executed successfully.",
-                        destination="patch_management",
-                        source="uem_deploy",
-                        hostname=self.config.hostname,
-                        username=self.config.username,
-                    )
-                except Exception as e:
-                    log.error("Patch deployment failed: %s", e)
+            log.warning("Rejected unsigned remote patch script; signed package updates are not configured")
 
         elif cmd_type == "lock_device":
             log.warning("Executing remote OS lock...")
@@ -441,12 +462,18 @@ class SentinelAgent:
                 try:
                     import os, shutil
                     q_dir = Path("/var/lib/sentinel/quarantine") if platform.system() != "Windows" else Path("C:/ProgramData/Sentinel/Quarantine")
-                    q_dir.mkdir(parents=True, exist_ok=True)
                     src = Path(filepath)
-                    if src.exists() and src.is_file():
+                    resolved = src.resolve(strict=True)
+                    forbidden = [Path(p).resolve() for p in (["C:/Windows", "C:/Program Files", "C:/Program Files (x86)"] if platform.system() == "Windows" else ["/", "/usr", "/bin", "/sbin", "/etc", "/boot", "/lib", "/lib64", "/System", "/Applications"])]
+                    if src.is_symlink() or q_dir.is_symlink() or any(resolved == p or p in resolved.parents for p in forbidden) or resolved == q_dir.resolve() or q_dir.resolve() in resolved.parents:
+                        raise ValueError("Unsafe quarantine path")
+                    if resolved.is_file():
+                        q_dir.mkdir(parents=True, exist_ok=True)
                         dest = q_dir / f"{src.name}.quarantined"
-                        shutil.move(str(src), str(dest))
+                        shutil.move(str(resolved), str(dest))
                         os.chmod(str(dest), 0o000)
+                        if platform.system() == "Windows":
+                            _restrict_quarantine_acl(dest)
                         self._client.scan_and_report(
                             content=f"File successfully quarantined: {filepath} -> {dest}",
                             destination="quarantine",
@@ -521,10 +548,11 @@ class SentinelAgent:
             import ctypes
             is_admin = ctypes.windll.shell32.IsUserAnAdmin() != 0
         
-        if not is_admin:
-            log.critical("FATAL: Sentinel Agent must be run with Administrator / root privileges.")
-            log.critical("Please re-run the agent using sudo or an elevated command prompt.")
-            sys.exit(1)
+        self._is_admin = bool(is_admin)
+        if not self._is_admin:
+            log.warning("Running without administrator/root rights; hosts blocking and firewall isolation are degraded")
+            self._heartbeat.set_component_health("hosts_blocking", "degraded", "Administrator/root rights required")
+            self._heartbeat.set_component_health("firewall_isolation", "degraded", "Administrator/root rights required")
 
     def run(self) -> int:
         self._check_admin()
@@ -592,7 +620,14 @@ class SentinelAgent:
         # Actually heartbeat is separate, let's inject it into heartbeat manager on every loop.
         def update_active_window():
             while not self._stop.is_set():
-                self._heartbeat.active_window = self._active_window.get_current_window()
+                title = self._active_window.get_current_window()
+                self._heartbeat.active_window = title
+                if title and is_shadow_ai_window(title, self._blocked_domains, self._blocked_apps):
+                    now = time.monotonic()
+                    if now - self._shadow_window_last_report >= 60:
+                        self._shadow_window_last_report = now
+                        log.warning("Shadow AI application/window detected: %s", title[:200])
+                        self._on_network_violation("active-window-shadow-ai", title[:120])
                 self._stop.wait(2.0)
         
         threading.Thread(target=update_active_window, daemon=True, name="SyncActiveWindow").start()

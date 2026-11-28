@@ -11,6 +11,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from .network import AI_APPS, AI_DOMAINS
+
 
 @dataclass
 class Finding:
@@ -47,6 +49,20 @@ _PATTERNS: list[tuple[str, str, re.Pattern, int]] = [
     ("db_connection", "Database connection string",
      re.compile(r"\b(?:postgres|mysql|mongodb|redis)(?:\+[a-z]+)?://[^\s'\"]+", re.I), 55),
 ]
+
+
+def contains_shadow_ai_reference(text: str, domains=None, apps=None) -> bool:
+    """Match known Shadow AI URLs and desktop app titles without hostname spoofing."""
+    if not text:
+        return False
+    lowered = text.lower()
+    domain_set = AI_DOMAINS | {str(d).lower().rstrip(".") for d in (domains or [])}
+    app_set = AI_APPS | {str(a).lower() for a in (apps or [])}
+    for domain in domain_set:
+        if re.search(r"(?<![a-z0-9.-])(?:[a-z0-9-]+\.)*" + re.escape(domain) + r"(?![a-z0-9.-])", lowered):
+            return True
+    without_urls = re.sub(r"https?://\S+", " ", lowered)
+    return any(app and app in without_urls for app in app_set)
 
 
 def _mask(value: str) -> str:

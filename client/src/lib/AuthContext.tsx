@@ -5,8 +5,8 @@ import { useRouter, usePathname } from "next/navigation";
 import { secureFetch } from "./api";
 import { TenantPrompt } from "@/components/setup/TenantPrompt";
 // Safe dynamic Tauri invoke check
-const safeTauriInvoke = async (cmd: string, args?: any) => {
-  if (typeof window !== 'undefined' && (window as any).__TAURI__) {
+const safeTauriInvoke = async (cmd: string, args?: Record<string, unknown>) => {
+  if (typeof window !== 'undefined' && (window as Window & { __TAURI__?: unknown }).__TAURI__) {
     try {
       const { invoke } = await import("@tauri-apps/api/core");
       return await invoke(cmd, args);
@@ -49,13 +49,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Tauri sidecar (which sqlite DB to mount). It is NOT auth state — the
     // authoritative session lives in the HttpOnly `access_token` cookie set by
     // /api/login and validated server-side via RS256 JWT.
-    // @ts-ignore
-    if (window.__TAURI__) {
+    if ((window as Window & { __TAURI__?: unknown }).__TAURI__) {
       const savedOrgId = localStorage.getItem("shield_org_id");
       if (!savedOrgId) {
-        setNeedsInit(true);
-        setLoading(false);
-        return;
+        const id = requestAnimationFrame(() => {
+          setNeedsInit(true);
+          setLoading(false);
+        });
+        return () => cancelAnimationFrame(id);
       } else {
         // Auto-init sidecar if it's not already running
         safeTauriInvoke("init_tenant", { org_id: savedOrgId });
@@ -64,12 +65,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     
     // Skip auth check on public routes
     if (PUBLIC_ROUTES.includes(pathname)) {
-      setLoading(false);
-      return;
+      const id = requestAnimationFrame(() => setLoading(false));
+      return () => cancelAnimationFrame(id);
     }
 
-    secureFetch("/api/verify")
-      .then((data: any) => {
+    secureFetch<{ email: string; role: string; orgId?: string; orgName?: string }>("/api/verify")
+      .then((data) => {
         setSession({
           email: data.email,
           role: data.role,
@@ -92,7 +93,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .finally(() => setLoading(false));
   }, [pathname, router]);
 
-  const isAdmin = session?.role === "org_owner" || session?.role === "manager";
+  const isAdmin =
+    session?.role === "org_owner" ||
+    session?.role === "admin" ||
+    session?.role === "manager";
   const isEmployee = session?.role === "employee";
 
   const logout = useCallback(async () => {

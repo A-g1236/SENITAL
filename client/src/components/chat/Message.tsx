@@ -59,7 +59,7 @@ export function Message({
   }
 
   // Handle detailed redaction data for assistant messages
-  let displayedContent = content;
+  const displayedContent = content;
   let redactedTypes: Array<{ type: string; count: number }> | null = null;
 
   if (isAssistant && redacted && typeof redacted === 'object') {

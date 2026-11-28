@@ -67,7 +67,7 @@ export function SecureSidebar() {
               <Shield className="w-4 h-4 text-primary-foreground" />
             </div>
             {!collapsed && (
-              <span className="text-sm font-semibold text-foreground truncate">Shield</span>
+              <span className="text-sm font-semibold text-foreground truncate">SENITAL</span>
             )}
           </div>
           <div className="flex items-center gap-1">

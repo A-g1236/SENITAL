@@ -77,21 +77,21 @@ function LoginPageInner() {
   const [remember, setRemember] = useState(false);
 
   React.useEffect(() => {
-    if (initialResetEmail) setEmail(initialResetEmail);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  React.useEffect(() => {
-    try {
-      const savedEmail = localStorage.getItem(REMEMBER_EMAIL_KEY);
-      const savedFlag = localStorage.getItem(REMEMBER_FLAG_KEY) === "1";
-      if (savedFlag && savedEmail) {
-        setEmail(savedEmail);
-        setRemember(true);
+    const id = requestAnimationFrame(() => {
+      if (initialResetEmail) setEmail(initialResetEmail);
+      try {
+        const savedEmail = localStorage.getItem(REMEMBER_EMAIL_KEY);
+        const savedFlag = localStorage.getItem(REMEMBER_FLAG_KEY) === "1";
+        if (savedFlag && savedEmail) {
+          setEmail(savedEmail);
+          setRemember(true);
+        }
+      } catch {
+        // localStorage may be unavailable (private mode); ignore.
       }
-    } catch {
-      // localStorage may be unavailable (private mode); ignore.
-    }
+    });
+    return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   React.useEffect(() => {
@@ -132,7 +132,8 @@ function LoginPageInner() {
       if (res.status === 429) throw new Error("Too many attempts. Please wait a minute and try again.");
       if (res.status >= 500) throw new Error("Server unreachable. Please try again shortly.");
       if (!res.ok) throw new Error(data?.detail || "Invalid credentials");
-      if (!data || !data.role) throw new Error("Invalid session response from server");
+      const role = data?.user?.role || data?.role;
+      if (!data || !role) throw new Error("Invalid session response from server");
 
       try {
         if (remember) {
@@ -142,9 +143,12 @@ function LoginPageInner() {
           localStorage.removeItem(REMEMBER_EMAIL_KEY);
           localStorage.removeItem(REMEMBER_FLAG_KEY);
         }
+        if (data.access_token) {
+          localStorage.setItem("access_token", data.access_token);
+        }
       } catch { /* ignore storage errors */ }
 
-      router.push(data.role === "employee" ? "/chat" : "/console");
+      router.push(role === "employee" ? "/chat" : "/admin");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "An unknown error occurred");
     } finally {
@@ -175,13 +179,10 @@ function LoginPageInner() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.detail || "Request failed");
-      if (data.token) {
-        setResetToken(data.token);
-        setResetMode("reset");
-      } else if (data.sent) {
+      if (data.sent) {
         setSuccess(data.message);
       } else {
-        setError(data.message);
+        setError(data.message || "Request failed");
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "An unknown error occurred");
@@ -244,7 +245,7 @@ function LoginPageInner() {
               <Shield className="w-6 h-6" strokeWidth={2.5} />
             </div>
             <div>
-              <span className="text-base font-semibold tracking-tight text-foreground font-heading">SECUREBOX<span className="text-primary">.ai</span></span>
+              <span className="text-base font-semibold tracking-tight text-foreground font-heading">SENITAL<span className="text-primary">.ai</span></span>
               <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground mt-0.5">Enterprise AI Gateway</div>
             </div>
           </div>
@@ -283,7 +284,7 @@ function LoginPageInner() {
 
         <div className="relative z-10 p-10 lg:p-14 border-t border-border bg-muted/30">
           <p className="text-[11px] text-muted-foreground/70">
-            © 2026 SecureBox AI — Your data remains your asset.
+            © 2026 SENITAL — Endpoint DLP &amp; Shadow AI Protection.
           </p>
         </div>
       </div>
@@ -303,7 +304,7 @@ function LoginPageInner() {
               <div className="w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-sm">
                 <Shield className="w-6 h-6" strokeWidth={2.5} />
               </div>
-              <span className="text-base font-semibold tracking-tight text-foreground font-heading">SECUREBOX<span className="text-primary">.ai</span></span>
+              <span className="text-base font-semibold tracking-tight text-foreground font-heading">SENITAL<span className="text-primary">.ai</span></span>
             </div>
 
             {/* Header */}
@@ -465,20 +466,47 @@ function LoginPageInner() {
                   disabled={loading || !!success}
                   className="w-full h-11 flex items-center justify-center gap-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold transition-all hover:bg-primary/90 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed disabled:scale-100"
                 >
-                  {loading ? <Spinner /> : success ? "Recovery email sent" : "Send recovery link"}
+                  {loading ? <Spinner /> : success ? "Recovery request submitted" : "Send recovery link"}
                 </button>
+
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError("");
+                      setSuccess("");
+                      setResetMode("reset");
+                    }}
+                    className="text-primary hover:text-primary/80 transition-colors font-medium"
+                  >
+                    Already have a recovery token?
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError("");
+                      setSuccess("");
+                      setResetMode("login");
+                    }}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    Back to sign in
+                  </button>
+                </div>
               </form>
             )}
 
             {/* ── RESET PASSWORD FORM ── */}
             {resetMode === "reset" && (
               <form onSubmit={handleResetPassword} className="space-y-4" suppressHydrationWarning>
-                <div className="rounded-lg border border-border bg-muted/50 p-3 mb-2">
-                  <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1.5">
-                    Recovery token
+                {resetToken && (
+                  <div className="rounded-lg border border-border bg-muted/50 p-3 mb-2">
+                    <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground mb-1.5">
+                      Recovery token
+                    </div>
+                    <div className="font-mono text-xs text-primary break-all">{resetToken}</div>
                   </div>
-                  <div className="font-mono text-xs text-primary break-all">{resetToken}</div>
-                </div>
+                )}
 
                 <div>
                   <label htmlFor="reset-token" className="block text-sm font-medium text-foreground/80 mb-1.5">

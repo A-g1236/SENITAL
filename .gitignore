@@ -12,14 +12,18 @@ build/
 # Database & SQLite
 *.db
 *.db-journal
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
 
-# Environment
+# Environment & local dev secrets
 .env
 .env.local
 .env.production
 *.env.local
+.dev_secrets.json
+**/.dev_secrets.json
 
 # Editors & IDEs
 .vscode/

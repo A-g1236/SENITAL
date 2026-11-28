@@ -58,9 +58,9 @@ export interface DeviceCommand {
   id: string;
   deviceId: string;
   commandType: string;
-  payload: any;
+  payload: unknown;
   status: "pending" | "sent" | "completed" | "failed";
-  result: any;
+  result: unknown;
   issuedBy: string;
   createdAt: string;
   sentAt?: string | null;

@@ -61,21 +61,21 @@ export default function PrivateLLMView({ llms, loading, onRefresh }: {
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="space-y-4">
       <div className="flex items-center justify-between">
-        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
+        <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest flex items-center gap-2">
           <HardDrive className="w-3.5 h-3.5" />
           {loading ? "Loading..." : `${llms.length} Private LLM${llms.length !== 1 ? "s" : ""} Configured`}
         </div>
-        <button onClick={() => setShowAddModal(true)} className="flex items-center gap-2 px-4 py-2 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-lg text-[11px] font-bold uppercase tracking-wider hover:bg-emerald-500/20 transition-all">
+        <button onClick={() => setShowAddModal(true)} className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg text-[11px] font-bold uppercase tracking-wider hover:bg-emerald-500 transition-all cursor-pointer shadow-sm">
           <Plus className="w-3.5 h-3.5" />Connect Private LLM
         </button>
       </div>
 
       {/* Supported Engines Info */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4">
-        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3">Supported Engines</div>
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+        <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-3">Supported Engines</div>
         <div className="flex flex-wrap gap-2">
           {ENGINES.filter(e => e.id !== "custom").map(e => (
-            <span key={e.id} className="px-2.5 py-1 bg-slate-50 border border-slate-200 rounded text-[10px] font-bold text-slate-500">{e.name}</span>
+            <span key={e.id} className="px-2.5 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded text-[10px] font-bold text-slate-600 dark:text-slate-300">{e.name}</span>
           ))}
         </div>
       </div>
@@ -124,7 +124,7 @@ export default function PrivateLLMView({ llms, loading, onRefresh }: {
   );
 }
 
-function AddLLMModal({ onClose, onAdd }: { onClose: () => void; onAdd: (d: any) => void }) {
+function AddLLMModal({ onClose, onAdd }: { onClose: () => void; onAdd: (d: Record<string, unknown>) => void }) {
   const [engine, setEngine] = useState("ollama");
   const [name, setName] = useState("");
   const [endpoint, setEndpoint] = useState("http://localhost:11434");

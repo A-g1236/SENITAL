@@ -14,6 +14,7 @@ export type ViewName =
   | "sentinel-incidents"
   | "sentinel-endpoints"
   | "sentinel-policies"
+  | "shadow-ai"
   | "sentinel-forensics"
   | "sentinel-reports"
   | "threat-intel";
@@ -33,12 +34,19 @@ export interface TokenUsageRecord {
   costUsd: number; timestamp: string; department: string;
 }
 
+export interface UserPermissions {
+  canAccessChat: boolean; canViewAuditLogs: boolean; canManageKeys: boolean;
+  canKillModels: boolean; canManageUsers: boolean; canConfigurePrivateLLM: boolean;
+  canExportData: boolean; maxDailyRequests: number; allowedModels: string[];
+  redactionLevel: "strict" | "standard" | "relaxed"; dataRetentionDays: number;
+}
+
 export interface UserDTO {
   id: string; email: string; displayName: string;
   role: "org_owner" | "admin" | "manager" | "analyst" | "employee" | "viewer";
   authMethod: "email" | "microsoft" | "google" | "okta" | "saml";
   department: string; status: "active" | "suspended" | "invited";
-  permissions: any; createdAt: string; lastLogin: string | null;
+  permissions: UserPermissions; createdAt: string; lastLogin: string | null;
   mfaEnabled: boolean; avatar: string;
 }
 

@@ -10,6 +10,7 @@ import threading
 import time
 import subprocess
 import sys
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable, Dict, List, Optional, Set
@@ -54,9 +55,15 @@ def verify_signature(path: str) -> str:
         # Simplified Windows check - in production we'd use Get-AuthenticodeSignature
         # or pefile/wintrust API
         try:
-            ps_cmd = f'(Get-AuthenticodeSignature -FilePath "{path}").Status.ToString()'
-            res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], 
-                               capture_output=True, text=True, timeout=2.0)
+            ps_cmd = '(Get-AuthenticodeSignature -LiteralPath $env:SENTINEL_TARGET_PATH).Status.ToString()'
+            env = {**os.environ, "SENTINEL_TARGET_PATH": path}
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
+                capture_output=True,
+                text=True,
+                timeout=2.0,
+                env=env,
+            )
             status = res.stdout.strip()
             if status == "Valid":
                 return "valid"
@@ -85,6 +92,11 @@ class ProcessMonitor:
         self._thread: Optional[threading.Thread] = None
         self._known_pids: Set[int] = set()
         self._processes: Dict[int, ProcessInfo] = {}
+        self._enforce_blocked = False
+
+    def set_enforcement(self, enabled: bool) -> None:
+        """Enable termination only when an explicit blocking policy requests it."""
+        self._enforce_blocked = bool(enabled)
 
     def start(self) -> None:
         if not HAS_PSUTIL:
@@ -158,6 +170,12 @@ class ProcessMonitor:
                     proc = current[pid]
                     if self._check_blocked(proc):
                         log.warning("BLOCKED process detected: %s (pid=%d)", proc.name, pid)
+                        if self._enforce_blocked and HAS_PSUTIL:
+                            try:
+                                psutil.Process(pid).terminate()
+                                log.info("Terminated policy-blocked process %s (pid=%d)", proc.name, pid)
+                            except (psutil.NoSuchProcess, psutil.AccessDenied) as e:
+                                log.warning("Could not terminate policy-blocked process %s (pid=%d): %s", proc.name, pid, e)
                         if self._callback:
                             self._callback("blocked_process", proc)
                     else:

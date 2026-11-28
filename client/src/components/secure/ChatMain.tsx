@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 export function ChatMain() {
   const { activeModel, aggressionLevel } = useModel();
   const [inputText, setInputText] = useState("");
-  const [messages, setMessages] = useState<any[]>([]);
+  const [messages, setMessages] = useState<Array<{ id: number; role: string; content: string }>>([]);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [shimmerText, setShimmerText] = useState("");
 

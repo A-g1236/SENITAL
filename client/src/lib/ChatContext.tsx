@@ -60,16 +60,19 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
   // Load from localStorage on mount
   useEffect(() => {
-    const stored = loadFromStorage();
-    if (stored.length > 0) {
-      setSessions(stored);
-      setActiveSessionId(stored[0].id);
-    } else {
-      // Create the first session automatically
-      const first = makeSession();
-      setSessions([first]);
-      setActiveSessionId(first.id);
-    }
+    const id = requestAnimationFrame(() => {
+      const stored = loadFromStorage();
+      if (stored.length > 0) {
+        setSessions(stored);
+        setActiveSessionId(stored[0].id);
+      } else {
+        // Create the first session automatically
+        const first = makeSession();
+        setSessions([first]);
+        setActiveSessionId(first.id);
+      }
+    });
+    return () => cancelAnimationFrame(id);
   }, []);
 
   function makeSession(): ChatSession {

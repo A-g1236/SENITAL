@@ -192,36 +192,36 @@ function DeviceDrawer({
               ))}
             </div>
  
-            {/* Remote Shell */}
+            {/* Block Shadow AI Domain */}
             <div className="mt-4 bg-slate-900 rounded-lg p-3">
               <div className="flex items-center gap-2 mb-2 text-[10px] font-mono text-emerald-400">
                 <TerminalSquare className="w-3 h-3" />
-                Remote Shell Execution
+                Block Shadow AI Domain on Host
               </div>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={shellCmd}
                   onChange={(e) => setShellCmd(e.target.value)}
-                  placeholder="e.g. ps aux | grep malware"
+                  placeholder="e.g. chatgpt.com"
                   className="flex-1 bg-slate-800 border border-slate-700 rounded px-2.5 py-1.5 text-[11px] font-mono text-slate-200 placeholder-slate-500 outline-none focus:border-slate-500"
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && shellCmd) {
-                      onCommand(device.id, "execute", shellCmd);
+                    if (e.key === "Enter" && shellCmd.trim()) {
+                      onCommand(device.id, "block_domain", shellCmd.trim());
                       setShellCmd("");
                     }
                   }}
                 />
                 <button
                   onClick={() => {
-                    if (shellCmd) {
-                      onCommand(device.id, "execute", shellCmd);
+                    if (shellCmd.trim()) {
+                      onCommand(device.id, "block_domain", shellCmd.trim());
                       setShellCmd("");
                     }
                   }}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded text-[10px] font-bold transition-colors"
+                  className="bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 rounded text-[10px] font-bold transition-colors"
                 >
-                  RUN
+                  BLOCK
                 </button>
               </div>
             </div>
@@ -289,30 +289,29 @@ function DeviceDrawer({
               </button>
             </div>
             
-            {/* Remote Patch Deployment */}
+            {/* Endpoint App Deployment */}
             <div className="mt-2 bg-slate-50 border border-slate-200 rounded-lg p-3">
               <div className="flex items-center gap-2 mb-2 text-[10px] font-bold text-slate-700 uppercase">
                 <Code2 className="w-3 h-3 text-indigo-500" />
-                Deploy Patch / Script
+                Deploy Managed Endpoint App / Extension
               </div>
-              <textarea
+              <input
+                type="text"
                 value={patchScript}
                 onChange={(e) => setPatchScript(e.target.value)}
-                placeholder={device.os === "windows" ? "Write PowerShell script here..." : "Write Bash script here..."}
-                className="w-full h-24 bg-white border border-slate-200 rounded px-2.5 py-1.5 text-[11px] font-mono text-slate-700 placeholder-slate-400 outline-none focus:border-slate-300 resize-none mb-2"
+                placeholder="App package ID (e.g. sentinel-browser-blocker)"
+                className="w-full bg-white border border-slate-200 rounded px-2.5 py-1.5 text-[11px] font-mono text-slate-700 placeholder-slate-400 outline-none focus:border-slate-300 mb-2"
               />
               <button
                 onClick={() => {
-                  if (patchScript) {
-                    if (window.confirm("WARNING: This script will run as system/root. Proceed?")) {
-                      onCommand(device.id, "deploy_patch", patchScript);
-                      setPatchScript("");
-                    }
+                  if (patchScript.trim()) {
+                    onCommand(device.id, "deploy_app", patchScript.trim());
+                    setPatchScript("");
                   }
                 }}
                 className="w-full bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded text-[10px] font-bold transition-colors"
               >
-                DEPLOY SCRIPT
+                DEPLOY APP POLICY
               </button>
             </div>
           </div>
@@ -356,9 +355,12 @@ export default function SentinelEndpointsView() {
   const [platformFilter, setPlatformFilter] = useState("all");
   const [selectedDevice, setSelectedDevice] = useState<SentinelEndpoint | null>(null);
   const [selectedDeviceIds, setSelectedDeviceIds] = useState<Set<string>>(new Set());
-  const [policies, setPolicies] = useState<any[]>([]);
+  const [policies, setPolicies] = useState<Array<{ id: string; name: string }>>([]);
   const [copied, setCopied] = useState(false);
   const [rdpDevice, setRdpDevice] = useState<SentinelEndpoint | null>(null);
+  const [installOs, setInstallOs] = useState<"windows" | "unix">("windows");
+  const [generatedKey, setGeneratedKey] = useState<string | null>(null);
+  const [generatingKey, setGeneratingKey] = useState(false);
 
   const [showSimulateModal, setShowSimulateModal] = useState(false);
   const [simHost, setSimHost] = useState("");
@@ -367,8 +369,28 @@ export default function SentinelEndpointsView() {
   const [simIp, setSimIp] = useState("");
   const [simulating, setSimulating] = useState(false);
 
-  const serverUrl = typeof window !== "undefined" ? window.location.origin : "";
-  const installCmd = `curl -fsSL ${serverUrl}/install.sh | SENTINEL_SERVER_URL=${serverUrl} bash`;
+  const serverUrl = typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL || (typeof window !== "undefined" ? `${window.location.protocol}//${window.location.hostname}:8000` : "http://localhost:8000");
+  const keyPlaceholder = generatedKey || "<YOUR_AGENT_KEY>";
+  const installCmd = installOs === "windows"
+    ? `$env:SENTINEL_SERVER_URL="${apiUrl}"; $env:SENTINEL_API_KEY="${keyPlaceholder}"; irm ${serverUrl}/install.ps1 | iex`
+    : `curl -fsSL ${serverUrl}/install.sh | SENTINEL_SERVER_URL=${apiUrl} SENTINEL_API_KEY=${keyPlaceholder} bash`;
+
+  const generateEnrollmentKey = async () => {
+    setGeneratingKey(true);
+    try {
+      const res = await sentinelFetch<{ plaintextKey: string }>("/api-keys", {
+        method: "POST",
+        body: JSON.stringify({ label: `Endpoint-Deploy-${new Date().toISOString().slice(0, 10)}` }),
+      });
+      setGeneratedKey(res.plaintextKey);
+      toast.success("Enrollment key generated and inserted into install command");
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setGeneratingKey(false);
+    }
+  };
 
   const handleSimulateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -406,7 +428,7 @@ export default function SentinelEndpointsView() {
       const [devRes, statsRes, polRes] = await Promise.all([
         sentinelFetch<{ devices: SentinelEndpoint[] }>(`/devices?status=${statusFilter}&platform=${platformFilter}&search=${search}`),
         sentinelFetch<FleetStats>("/devices/stats"),
-        sentinelFetch<{ policies: any[] }>("/policies"),
+        sentinelFetch<{ policies: Array<{ id: string; name: string }> }>("/policies"),
       ]);
       setDevices(devRes.devices);
       setFleetStats(statsRes);
@@ -510,26 +532,52 @@ export default function SentinelEndpointsView() {
       </div>
 
       {/* Deploy Banner */}
-      <div className="bg-gradient-to-r from-slate-50 to-slate-100 rounded-xl p-5 border border-slate-200">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h4 className="text-[13px] font-bold mb-1 flex items-center gap-2 text-slate-800">
-              <Download className="w-4 h-4 text-emerald-600" /> Deploy Sentinel Agent
-            </h4>
-            <p className="text-[11px] text-slate-500 mb-3">Run the install command on endpoints or download the installer scripts.</p>
-            <div className="flex items-center gap-2 bg-white rounded-lg px-4 py-2.5 border border-slate-200 font-mono text-[11px] text-slate-600 max-w-2xl shadow-sm">
-              <span className="text-emerald-600 select-none">$</span>
+      <div className="bg-gradient-to-r from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-900/70 rounded-xl p-5 border border-slate-200 dark:border-slate-800">
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-3 mb-2">
+              <h4 className="text-[13px] font-bold flex items-center gap-2 text-slate-800 dark:text-slate-100">
+                <Download className="w-4 h-4 text-emerald-600" /> Deploy SENITAL Endpoint Agent
+              </h4>
+              <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-0.5 text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setInstallOs("windows")}
+                  className={cn("px-2.5 py-1 rounded-md cursor-pointer", installOs === "windows" ? "bg-primary text-primary-foreground" : "text-slate-500 dark:text-slate-400")}
+                >
+                  Windows (PowerShell)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInstallOs("unix")}
+                  className={cn("px-2.5 py-1 rounded-md cursor-pointer", installOs === "unix" ? "bg-primary text-primary-foreground" : "text-slate-500 dark:text-slate-400")}
+                >
+                  macOS / Linux
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={generateEnrollmentKey}
+                disabled={generatingKey}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
+              >
+                <FileKey className="w-3 h-3" /> {generatingKey ? "Generating..." : generatedKey ? "Regenerate Key" : "Generate Enrollment Key"}
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-3">Generates an authenticated enrollment key and installs the endpoint DLP + Shadow AI Blocker agent.</p>
+            <div className="flex items-center gap-2 bg-white dark:bg-slate-950 rounded-lg px-4 py-2.5 border border-slate-200 dark:border-slate-800 font-mono text-[11px] text-slate-700 dark:text-slate-200 max-w-3xl shadow-sm">
+              <span className="text-emerald-600 select-none">{installOs === "windows" ? "PS>" : "$"}</span>
               <code className="flex-1 truncate select-all">{installCmd}</code>
-              <button onClick={copyInstallCmd} className="text-slate-400 hover:text-slate-600 transition-colors shrink-0">
+              <button onClick={copyInstallCmd} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors shrink-0 cursor-pointer" title="Copy install command">
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
             </div>
           </div>
-          <div className="flex flex-col gap-2 shrink-0">
+          <div className="flex flex-row lg:flex-col gap-2 shrink-0">
             <a href="/install.sh" download="install.sh" className="flex items-center justify-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] rounded-lg transition-all shadow-sm">
               <Download className="w-3.5 h-3.5" /> macOS / Linux
             </a>
-            <a href="/install.ps1" download="install.ps1" className="flex items-center justify-center gap-1.5 px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] rounded-lg transition-all border border-slate-200 shadow-sm">
+            <a href="/install.ps1" download="install.ps1" className="flex items-center justify-center gap-1.5 px-4 py-2 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-[11px] rounded-lg transition-all border border-slate-200 dark:border-slate-700 shadow-sm">
               <Download className="w-3.5 h-3.5 text-slate-500" /> Windows
             </a>
             <button onClick={() => setShowSimulateModal(true)} className="flex items-center justify-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-[11px] rounded-lg transition-all shadow-sm cursor-pointer">

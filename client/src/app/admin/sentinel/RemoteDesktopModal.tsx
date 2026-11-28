@@ -9,7 +9,7 @@ interface Props {
   deviceId: string;
   hostname: string;
   onClose: () => void;
-  onCommand: (id: string, type: string, payload?: any) => void;
+  onCommand: (id: string, type: string, payload?: unknown) => void;
 }
 
 export function RemoteDesktopModal({ deviceId, hostname, onClose, onCommand }: Props) {
@@ -30,8 +30,8 @@ export function RemoteDesktopModal({ deviceId, hostname, onClose, onCommand }: P
           setFrameData(res.frame);
           setError("");
         }
-      } catch (e: any) {
-        if (e.message !== "No active stream") {
+      } catch (e: unknown) {
+        if (e instanceof Error && e.message !== "No active stream") {
           console.debug("Frame fetch error:", e);
         }
       }
@@ -63,7 +63,7 @@ export function RemoteDesktopModal({ deviceId, hostname, onClose, onCommand }: P
   // ════════════════════════════════════════════════════════
   // INTERACTIVE EVENT HANDLERS
   // ════════════════════════════════════════════════════════
-  const sendInputEvent = (event: any) => {
+  const sendInputEvent = (event: Record<string, unknown>) => {
     if (!streaming) return;
     // We bypass the standard command wrapper so it goes straight to the input endpoint
     sentinelFetch(`/devices/${deviceId}/input`, {

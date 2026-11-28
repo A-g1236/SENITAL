@@ -5,7 +5,10 @@ import {
   Bot, BrainCircuit, ChevronRight, Copy, FileSearch, LockKeyhole, Send,
   ShieldAlert, Sparkles, TerminalSquare, User,
 } from "lucide-react";
+import { toast } from "sonner";
 
+import { sentinelFetch } from "../_lib/api";
+import { secureFetch } from "@/lib/api";
 import { PageHeader, GhostButton, PrimaryButton } from "../_components/PageHeader";
 
 interface ChatMessage {
@@ -15,18 +18,32 @@ interface ChatMessage {
   tag?: string;
 }
 
+interface LiveStats {
+  totalDevices?: number;
+  onlineDevices?: number;
+  staleDevices?: number;
+  offlineDevices?: number;
+  totalIncidents?: number;
+  criticalIncidents?: number;
+  blockedIncidents?: number;
+}
+
+interface LiveIncident {
+  id: string;
+  username?: string;
+  hostname?: string;
+  incidentType?: string;
+  riskScore?: number;
+  blocked?: boolean;
+  destination?: string;
+}
+
 const STARTER_MESSAGES: ChatMessage[] = [
   {
     id: "m1",
     role: "assistant",
     tag: "Sentinel AI",
-    text: "I am watching the current fleet posture. Ask about incident clusters, policy drift, endpoint health, or response steps.",
-  },
-  {
-    id: "m2",
-    role: "assistant",
-    tag: "Finding",
-    text: "Top risk pattern: data movement events with high risk scores tend to concentrate around stale endpoints. Suggested next step: isolate the affected host, collect logs, then validate policy assignment.",
+    text: "I am watching the live fleet posture. Ask about incident clusters, policy drift, endpoint health, or response steps.",
   },
 ];
 
@@ -37,56 +54,125 @@ const PROMPTS = [
   "Show likely policy gaps in the fleet",
 ];
 
-function synthesizeResponse(input: string): string {
+function buildLiveBrief(input: string, stats: LiveStats | null, incidents: LiveIncident[]): string {
+  const totalDevices = stats?.totalDevices ?? 0;
+  const onlineDevices = stats?.onlineDevices ?? 0;
+  const staleDevices = stats?.staleDevices ?? 0;
+  const totalIncidents = stats?.totalIncidents ?? incidents.length;
+  const critical = incidents.filter((i) => (i.riskScore ?? 0) >= 80);
+  const blocked = incidents.filter((i) => i.blocked).length;
+  const topFindings = incidents
+    .slice(0, 3)
+    .map((i) => `${i.incidentType ?? "event"} on ${i.hostname ?? "unknown"} (${i.username ?? "unknown"}, risk ${i.riskScore ?? 0}${i.blocked ? ", blocked" : ""})`)
+    .join("; ");
+
   const q = input.toLowerCase();
   if (q.includes("isolate") || q.includes("endpoint") || q.includes("device")) {
-    return "Recommended order: isolate hosts with critical risk score first, then stale devices with repeated incidents, then high-CPU endpoints showing process anomalies. Use the Devices page action rail to issue isolate/restart commands, and confirm heartbeat recovery after response.";
+    const hosts = Array.from(new Set(critical.map((i) => i.hostname).filter(Boolean))).slice(0, 3);
+    return `Fleet posture: ${onlineDevices}/${totalDevices} online (${staleDevices} stale). ${critical.length} critical incidents observed. ${
+      hosts.length > 0
+        ? `Prioritize isolating: ${hosts.join(", ")}.`
+        : "No critical hosts currently flagged for immediate isolation."
+    } ${topFindings ? `Top findings: ${topFindings}.` : ""}`;
   }
   if (q.includes("report") || q.includes("executive")) {
-    return "Executive draft: Sentinel maintained fleet visibility, blocked high-risk events, and preserved audit evidence. Include total devices, online coverage, critical incident count, blocked actions, and policy changes since the last reporting window.";
+    return `Executive Brief — Fleet: ${onlineDevices}/${totalDevices} devices online (${staleDevices} stale). Incidents sampled: ${totalIncidents} total (${critical.length} critical, ${blocked} blocked). ${
+      topFindings ? `Key findings: ${topFindings}.` : "No active high-risk findings in the current window."
+    }`;
   }
-  if (q.includes("policy") || q.includes("gap")) {
-    return "Likely gaps: disabled policies, low block thresholds on high-risk groups, and unscoped domain controls. Review policy enforcement level, blocked domains, and scope values before broad rollout.";
-  }
-  if (q.includes("critical") || q.includes("incident")) {
-    return "Critical incident triage: sort by risk score, confirm whether the action was blocked, inspect source/destination, then acknowledge or escalate. Cluster by user, hostname, and incident type before opening tickets.";
-  }
-  return "I can help triage that. Start with device status, incident severity, policy scope, and whether the action was blocked. Then I will propose a containment sequence and reporting language.";
+  return `Live Telemetry Summary — ${onlineDevices}/${totalDevices} endpoints online, ${totalIncidents} incidents (${critical.length} critical, ${blocked} blocked). ${
+    topFindings ? `Recent findings: ${topFindings}.` : "No recent anomalies recorded."
+  }`;
 }
 
 export default function ConsoleChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>(STARTER_MESSAGES);
   const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const contextScore = useMemo(() => {
     const userMsgs = messages.filter((m) => m.role === "user").length;
     return Math.min(98, 72 + userMsgs * 6);
   }, [messages]);
 
-  const submit = (text = draft) => {
+  const handleCopyBrief = async () => {
+    const latestAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+    if (!latestAssistant) {
+      toast.error("No assistant analysis to copy yet");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(latestAssistant.text);
+      toast.success("Brief copied to clipboard");
+    } catch {
+      toast.error("Failed to copy brief");
+    }
+  };
+
+  const submit = async (text = draft) => {
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed || busy) return;
     const user: ChatMessage = { id: crypto.randomUUID(), role: "user", text: trimmed };
-    const assistant: ChatMessage = {
-      id: crypto.randomUUID(),
-      role: "assistant",
-      tag: "Analysis",
-      text: synthesizeResponse(trimmed),
-    };
-    setMessages((prev) => [...prev, user, assistant]);
+    setMessages((prev) => [...prev, user]);
     setDraft("");
+    setBusy(true);
+
+    try {
+      const [stats, incRes] = await Promise.all([
+        sentinelFetch<LiveStats>("/stats").catch(() => null),
+        sentinelFetch<{ incidents?: LiveIncident[] }>("/incidents?limit=10").catch(() => ({ incidents: [] })),
+      ]);
+      const incidents = incRes.incidents ?? [];
+      const liveSummary = buildLiveBrief(trimmed, stats, incidents);
+
+      let replyText = liveSummary;
+      try {
+        const completion = await secureFetch<{
+          choices?: Array<{ message?: { content?: string } }>;
+        }>("/api/v1/chat/completions", {
+          method: "POST",
+          body: JSON.stringify({
+            messages: [
+              {
+                role: "system",
+                content: `You are SENITAL SOC Analyst AI. Live context: ${liveSummary}`,
+              },
+              { role: "user", content: trimmed },
+            ],
+          }),
+        });
+        const aiText = completion.choices?.[0]?.message?.content;
+        if (aiText && aiText.trim()) {
+          replyText = aiText.trim();
+        }
+      } catch {
+        // Fallback to live telemetry brief if completion endpoint is offline
+      }
+
+      const assistant: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        tag: "Live Analysis",
+        text: replyText,
+      };
+      setMessages((prev) => [...prev, assistant]);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <>
       <PageHeader
         title="Sentinel AI Assistant"
-        badge="Local analyst mode"
-        description="A Stitch-style SOC copilot surface for investigation notes, response drafting, and guided triage."
+        badge="Live analyst mode"
+        description="SOC copilot backed by live fleet telemetry, incident correlation, and guided triage."
         actions={
           <>
-            <GhostButton><Copy size={16} /> Copy brief</GhostButton>
-            <PrimaryButton onClick={() => submit("Summarize critical incidents from the last 24 hours")}>
+            <GhostButton onClick={() => void handleCopyBrief()}>
+              <Copy size={16} /> Copy brief
+            </GhostButton>
+            <PrimaryButton onClick={() => void submit("Summarize critical incidents from the last 24 hours")}>
               <Sparkles size={16} /> Generate brief
             </PrimaryButton>
           </>
@@ -113,8 +199,8 @@ export default function ConsoleChatPage() {
               {PROMPTS.map((p) => (
                 <button
                   key={p}
-                  onClick={() => submit(p)}
-                  className="text-left p-3 rounded border border-[var(--tac-outline-variant)] bg-[var(--tac-surface-container)] hover:bg-white/5 transition-colors tac-body-sm flex items-center gap-2"
+                  onClick={() => void submit(p)}
+                  className="text-left p-3 rounded border border-[var(--tac-outline-variant)] bg-[var(--tac-surface-container)] hover:bg-[var(--tac-surface-container-high)] transition-colors tac-body-sm flex items-center gap-2 cursor-pointer"
                 >
                   <ChevronRight size={14} className="text-[var(--tac-primary)] shrink-0" />
                   {p}
@@ -134,12 +220,12 @@ export default function ConsoleChatPage() {
         </aside>
 
         <section className="xl:col-span-9 tac-card overflow-hidden flex flex-col">
-          <div className="p-4 border-b border-white/10 bg-[var(--tac-surface-container-low)] flex items-center justify-between">
+          <div className="p-4 border-b border-[var(--tac-outline-variant)] bg-[var(--tac-surface-container-low)] flex items-center justify-between">
             <div className="flex items-center gap-3">
               <Bot size={20} className="text-[var(--tac-primary)]" />
               <div>
                 <h3 className="tac-h3">Analyst workspace</h3>
-                <p className="tac-body-sm text-[var(--tac-on-surface-variant)]">Operational assistant styled after the provided employee chat screens.</p>
+                <p className="tac-body-sm text-[var(--tac-on-surface-variant)]">Connected to live Sentinel fleet stats and incident telemetry.</p>
               </div>
             </div>
             <span className="tac-pill tac-pill-online">Protected</span>
@@ -153,9 +239,9 @@ export default function ConsoleChatPage() {
                     <Bot size={16} />
                   </div>
                 )}
-                <div className={`max-w-[72%] rounded border p-4 ${m.role === "user" ? "bg-[var(--tac-primary)] text-[var(--tac-on-primary)] border-[var(--tac-primary)]" : "bg-[var(--tac-surface-container-low)] text-[var(--tac-on-surface)] border-white/10"}`}>
+                <div className={`max-w-[72%] rounded border p-4 ${m.role === "user" ? "bg-[var(--tac-primary)] text-[var(--tac-on-primary)] border-[var(--tac-primary)]" : "bg-[var(--tac-surface-container-low)] text-[var(--tac-on-surface)] border-[var(--tac-outline-variant)]"}`}>
                   {m.tag && <div className="tac-label-caps opacity-70 mb-2">{m.tag}</div>}
-                  <p className="tac-body-md">{m.text}</p>
+                  <p className="tac-body-md whitespace-pre-wrap">{m.text}</p>
                 </div>
                 {m.role === "user" && (
                   <div className="h-8 w-8 rounded bg-[var(--tac-surface-container-high)] border border-[var(--tac-outline-variant)] flex items-center justify-center shrink-0">
@@ -166,7 +252,7 @@ export default function ConsoleChatPage() {
             ))}
           </div>
 
-          <div className="p-4 border-t border-white/10 bg-[var(--tac-surface-container-low)]">
+          <div className="p-4 border-t border-[var(--tac-outline-variant)] bg-[var(--tac-surface-container-low)]">
             <div className="flex items-end gap-3">
               <textarea
                 value={draft}
@@ -174,22 +260,24 @@ export default function ConsoleChatPage() {
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
-                    submit();
+                    void submit();
                   }
                 }}
                 placeholder="Ask Sentinel AI to triage, summarize, or draft a response…"
-                className="flex-1 min-h-14 max-h-32 resize-y bg-[var(--tac-surface-container)] border border-[var(--tac-outline-variant)] rounded p-3 outline-none focus:border-[var(--tac-primary)] tac-body-md"
+                className="flex-1 min-h-14 max-h-32 resize-y bg-[var(--tac-surface-container)] border border-[var(--tac-outline-variant)] rounded p-3 outline-none focus:border-[var(--tac-primary)] tac-body-md text-[var(--tac-on-surface)]"
               />
               <button
-                onClick={() => submit()}
-                className="h-12 px-4 rounded bg-[var(--tac-primary)] text-[var(--tac-on-primary)] hover:bg-[var(--tac-primary-action)] hover:text-white flex items-center gap-2 font-semibold"
+                type="button"
+                disabled={busy}
+                onClick={() => void submit()}
+                className="h-12 px-4 rounded bg-[var(--tac-primary)] text-[var(--tac-on-primary)] hover:bg-[var(--tac-primary-action)] hover:text-white flex items-center gap-2 font-semibold cursor-pointer disabled:opacity-50"
               >
-                <Send size={16} /> Send
+                <Send size={16} /> {busy ? "Analyzing..." : "Send"}
               </button>
             </div>
             <div className="mt-2 tac-body-sm text-[var(--tac-on-surface-variant)] flex items-center gap-2">
               <ShieldAlert size={14} className="text-[var(--tac-tertiary)]" />
-              Generated responses are local UI assistance; verify containment actions before execution.
+              Verify containment actions against live endpoint state before execution.
             </div>
           </div>
         </section>

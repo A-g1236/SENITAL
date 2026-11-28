@@ -74,7 +74,7 @@ export default function UserManagementView({ users, loading, onRefresh }: {
 
   const [inviteLink, setInviteLink] = useState<string | null>(null);
 
-  const handleAdd = async (data: any) => {
+  const handleAdd = async (data: { email: string; role: Role; department: string }) => {
     try {
       const d = await apiFetch<{ token: string; invite_url: string; email: string }>("/api/v1/invitations", { method: "POST", body: JSON.stringify(data) });
       setInviteLink(d.invite_url);
@@ -82,7 +82,7 @@ export default function UserManagementView({ users, loading, onRefresh }: {
     } catch (e) { toast.error((e as Error).message); }
   };
 
-  const handleUpdate = async (id: string, updates: any) => {
+  const handleUpdate = async (id: string, updates: Partial<UserDTO>) => {
     try {
       const d = await apiFetch<{ user: UserDTO; message: string }>("/api/v1/users", { method: "PATCH", body: JSON.stringify({ id, ...updates }) });
       toast.success(d.message); setEditingUser(null); onRefresh();
@@ -184,7 +184,7 @@ export default function UserManagementView({ users, loading, onRefresh }: {
 }
 
 // ═══════ ADD USER MODAL ═══════
-function AddUserModal({ onClose, onAdd, inviteLink }: { onClose: () => void; onAdd: (d: any) => void; inviteLink: string | null }) {
+function AddUserModal({ onClose, onAdd, inviteLink }: { onClose: () => void; onAdd: (d: { email: string; role: Role; department: string }) => void; inviteLink: string | null }) {
   const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [role, setRole] = useState<Role>("employee");
   const [dept, setDept] = useState(""); const [auth, setAuth] = useState<AuthMethod>("email"); const [sub, setSub] = useState(false);
 
@@ -269,7 +269,7 @@ function AddUserModal({ onClose, onAdd, inviteLink }: { onClose: () => void; onA
 }
 
 // ═══════ EDIT / CONFIGURE USER MODAL ═══════
-function EditUserModal({ user, onClose, onSave }: { user: UserDTO; onClose: () => void; onSave: (u: any) => void }) {
+function EditUserModal({ user, onClose, onSave }: { user: UserDTO; onClose: () => void; onSave: (u: Partial<UserDTO>) => void }) {
   const [role, setRole] = useState<Role>(user.role);
   const [dept, setDept] = useState(user.department);
   const [mfa, setMfa] = useState(user.mfaEnabled);

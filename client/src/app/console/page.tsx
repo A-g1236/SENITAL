@@ -11,7 +11,15 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { sentinelFetch } from "./_lib/api";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { secureFetch } from "@/lib/api";
+import type { ApiKeyDTO, ModelDTO, PrivateLLMDTO } from "@/lib/shared-types";
+import PrivateLLMView from "@/app/admin/PrivateLLMView";
+import CostAnalyticsView from "@/app/admin/CostAnalyticsView";
+import ComplianceView from "@/app/admin/ComplianceView";
+import ShadowAIBlockerView from "@/app/admin/sentinel/ShadowAIBlockerView";
+import SentinelForensicsView from "@/app/admin/sentinel/SentinelForensicsView";
+import SentinelReportsView from "@/app/admin/sentinel/SentinelReportsView";
+import ThreatIntelligenceView from "@/app/admin/sentinel/ThreatIntelligenceView";
 
 // ─── TYPES & INTERFACES ───
 interface Device {
@@ -104,6 +112,7 @@ function ConsoleDashboardInner() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [policies, setPolicies] = useState<Policy[]>([]);
+  const [gatewayStats, setGatewayStats] = useState<{ scanned: number; spend: number; formattedSavings: string; sparkline: Array<{ v: number }> } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -123,26 +132,33 @@ function ConsoleDashboardInner() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [devData, incData, polData] = await Promise.all([
+      const [devData, incData, polData, gwData] = await Promise.all([
         sentinelFetch<{ devices: Device[] }>("/devices"),
         sentinelFetch<{ incidents: Incident[] }>("/incidents"),
-        sentinelFetch<{ policies: Policy[] }>("/policies")
+        sentinelFetch<{ policies: Policy[] }>("/policies"),
+        secureFetch<{ scanned: number; spend: number; formattedSavings: string; sparkline: Array<{ v: number }> }>("/api/v1/stats").catch(() => null),
       ]);
       setDevices(devData.devices || []);
       setIncidents(incData.incidents || []);
       setPolicies(polData.policies || []);
+      if (gwData) setGatewayStats(gwData);
       setError(null);
-    } catch (e: any) {
-      setError("Unable to connect to the SecureBox AI gateway engine. Please verify the gateway services are running.");
+    } catch {
+      setError("Unable to connect to the SENITAL gateway engine. Please verify the gateway services are running.");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadData();
+    const id = requestAnimationFrame(() => {
+      void loadData();
+    });
     const interval = setInterval(loadData, 30000);
-    return () => clearInterval(interval);
+    return () => {
+      cancelAnimationFrame(id);
+      clearInterval(interval);
+    };
   }, []);
 
   return (
@@ -167,7 +183,7 @@ function ConsoleDashboardInner() {
           transition={{ duration: 0.18 }}
         >
           {currentView === "overview" && (
-            <OverviewView devices={devices} incidents={incidents} />
+            <OverviewView devices={devices} incidents={incidents} gatewayStats={gatewayStats} />
           )}
           {currentView === "devices" && (
             <AgentsView
@@ -183,8 +199,29 @@ function ConsoleDashboardInner() {
           {currentView === "policies" && (
             <PoliciesView policies={policies} setPolicies={setPolicies} />
           )}
-          {!["overview", "devices", "incidents", "policies"].includes(currentView) && (
-            <SandboxView viewName={currentView} />
+          {currentView === "api-vault" && <ApiVaultView />}
+          {currentView === "security-feed" && <SecurityFeedView />}
+          {currentView === "models" && <ModelsRegistryView />}
+          {currentView === "private-llms" && <PrivateLLMConsoleWrapper />}
+          {currentView === "cost" && <CostAnalyticsView />}
+          {currentView === "roi" && <ComplianceView />}
+          {currentView === "shadow-ai" && <ShadowAIBlockerView />}
+          {currentView === "forensics" && <SentinelForensicsView />}
+          {currentView === "reports" && <SentinelReportsView />}
+          {currentView === "threat-intel" && <ThreatIntelligenceView />}
+          {currentView === "users" && (
+            <div className="theme-transition bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl p-6 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">User Management</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Manage perimeter users, risk scores, and invitations.</p>
+              </div>
+              <button
+                onClick={() => router.push("/console/users")}
+                className="px-4 py-2 bg-primary text-white rounded-lg text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                Open User Directory
+              </button>
+            </div>
           )}
         </motion.div>
       </AnimatePresence>
@@ -207,19 +244,25 @@ function ConsoleDashboardInner() {
 }
 
 // ─── A. SECURITY OVERVIEW (DASHBOARD HOME) ───
-function OverviewView({ devices, incidents }: { devices: Device[]; incidents: Incident[] }) {
+function OverviewView({ devices, incidents, gatewayStats }: { devices: Device[]; incidents: Incident[]; gatewayStats: { scanned: number; spend: number; formattedSavings: string; sparkline: Array<{ v: number }> } | null }) {
   const onlineCount = devices.filter(d => d.status === "online").length;
   const criticalIncidents = incidents.filter(i => i.riskScore >= 80 && !i.resolved).length;
+  const scannedCount = gatewayStats?.scanned ?? incidents.length;
+  const spendAmt = gatewayStats?.spend ?? 0;
+  const savingsLabel = gatewayStats?.formattedSavings ?? "$0";
+  const sparkPoints = (gatewayStats?.sparkline?.length ?? 0) >= 2
+    ? gatewayStats!.sparkline.map((p) => p.v)
+    : [0, scannedCount];
 
   return (
     <div className="space-y-6">
       {/* Metrics Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: "Scanned Requests", value: "24,802", color: "#3b82f6", data: [1200, 1900, 1500, 2400, 2100, 3100, 2800, 3500], desc: "+12.4% last 24h" },
-          { label: "Security Violations", value: String(incidents.length), color: "#ef4444", data: [4, 7, 3, 5, 2, 8, 4, 3], desc: `${criticalIncidents} critical unresolved`, isCritical: criticalIncidents > 0 },
-          { label: "Cost Spend (LLMs)", value: "$1,842.60", color: "#f59e0b", data: [80, 120, 95, 140, 110, 160, 130, 150], desc: "Within allocation" },
-          { label: "Estimated Savings", value: "$4,921.10", color: "#10b981", data: [310, 480, 390, 520, 460, 610, 550, 670], desc: "Through cached prompt rules" }
+          { label: "Scanned Events", value: scannedCount.toLocaleString(), color: "#3b82f6", data: sparkPoints, desc: `${devices.length} enrolled endpoints (${onlineCount} online)` },
+          { label: "Security Violations", value: String(incidents.length), color: "#ef4444", data: [0, incidents.length], desc: `${criticalIncidents} critical unresolved`, isCritical: criticalIncidents > 0 },
+          { label: "Cost Spend (LLMs)", value: `$${spendAmt.toFixed(2)}`, color: "#f59e0b", data: [0, spendAmt], desc: "Live metered spend" },
+          { label: "Estimated Savings", value: savingsLabel, color: "#10b981", data: [0, incidents.filter(i => i.blocked).length * 250], desc: "Blocked regulatory exposure" }
         ].map((m, i) => (
           <div key={i} className="theme-transition bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/50 dark:border-slate-800/40 p-5 flex flex-col justify-between h-36 relative overflow-hidden shadow-sm hover:shadow-md">
             <div className="flex justify-between items-start">
@@ -550,7 +593,7 @@ function DeviceDrawer({
     }, 800);
   };
 
-  const triggerCommand = async (type: string, successMsg: string, payload: any = {}) => {
+  const triggerCommand = async (type: string, successMsg: string, payload: Record<string, unknown> = {}) => {
     try {
       await sentinelFetch(`/devices/${device.id}/command`, {
         method: "POST",
@@ -853,7 +896,8 @@ function IncidentsView({
 
   useEffect(() => {
     if (!selected && incidents.length > 0) {
-      setSelected(incidents[0]);
+      const id = requestAnimationFrame(() => setSelected(incidents[0]));
+      return () => cancelAnimationFrame(id);
     }
   }, [incidents, selected]);
 
@@ -1190,7 +1234,7 @@ function PoliciesView({
                   <label className="block font-bold text-slate-500 dark:text-slate-400 mb-1">Action Level</label>
                   <select
                     value={newEnf}
-                    onChange={(e) => setNewEnf(e.target.value as any)}
+                    onChange={(e) => setNewEnf(e.target.value as "block" | "warn" | "monitor")}
                     className="w-full bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-slate-800 rounded-lg p-2 text-slate-800 dark:text-slate-200 outline-none"
                   >
                     <option value="block">Block</option>
@@ -1248,35 +1292,512 @@ function PoliciesView({
   );
 }
 
-// ─── E. SANDBOX / PLACEHOLDER VIEWS ───
-function SandboxView({ viewName }: { viewName: string }) {
-  const nameMap: Record<string, { title: string; desc: string; icon: any }> = {
-    "api-vault": { title: "API Key Vault", desc: "Enterprise API key credential storage. Manage tokens, permissions, and key rotation policies.", icon: KeyRound },
-    "security-feed": { title: "Security Feed", desc: "Live feed of gateway transactions and active proxy traffic statistics.", icon: Activity },
-    models: { title: "Model Registry", desc: "Registry of models allowed for prompts (LLaMA, GPT-4, Claude). Track access controls.", icon: Database },
-    "private-llms": { title: "Private LLMs", desc: "Manage configuration parameters for private self-hosted models running locally.", icon: Brain },
-    cost: { title: "Cost Analytics", desc: "Granular breakdown of cost spend metrics per model API provider and per department.", icon: BarChart3 },
-    roi: { title: "Compliance & ROI", desc: "Compliance posture report against SOC 2, HIPAA, and GDPR frameworks, and savings stats.", icon: ShieldCheck },
-    forensics: { title: "Sentinel · Forensics", desc: "Investigate file artifacts, audit trails, and execution context logs of flagged devices.", icon: Search },
-    reports: { title: "Sentinel · Reports", desc: "Configure automated PDF report deliveries, summary emails, and compliance audits.", icon: FileText },
-    "threat-intel": { title: "Sentinel · Threat Intelligence", desc: "Synchronize indicators of compromise (IOCs) and exfiltration patterns databases.", icon: Globe }
+// ─── E. API KEY VAULT ───
+function ApiVaultView() {
+  const [keys, setKeys] = useState<ApiKeyDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [provider, setProvider] = useState("openai");
+  const [label, setLabel] = useState("");
+  const [rawKey, setRawKey] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadKeys = async () => {
+    setLoading(true);
+    try {
+      const data = await secureFetch<{ keys?: ApiKeyDTO[] } | ApiKeyDTO[]>("/api/v1/keys");
+      setKeys(Array.isArray(data) ? data : (data.keys ?? []));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to load API keys");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const item = nameMap[viewName] || { title: "Feature Workspace", desc: "This SecureBox AI module is initializing in the background.", icon: Sparkles };
-  const Icon = item.icon;
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      void loadKeys();
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  const handleAddKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!label.trim() || !rawKey.trim()) return;
+    setSubmitting(true);
+    try {
+      await secureFetch("/api/v1/keys", {
+        method: "POST",
+        body: JSON.stringify({ provider, label: label.trim(), key: rawKey.trim() }),
+      });
+      toast.success("API key added to vault");
+      setLabel("");
+      setRawKey("");
+      await loadKeys();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to add key");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRevoke = async (id: string) => {
+    try {
+      await secureFetch("/api/v1/keys", {
+        method: "PATCH",
+        body: JSON.stringify({ id, status: "revoked" }),
+      });
+      toast.success("API key revoked");
+      await loadKeys();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to revoke key");
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await secureFetch(`/api/v1/keys?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      toast.success("API key deleted");
+      setKeys((prev) => prev.filter((k) => k.id !== id));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete key");
+    }
+  };
 
   return (
-    <div className="theme-transition bg-white dark:bg-[#0f172a] border border-slate-200/50 dark:border-slate-800/40 rounded-xl p-8 shadow-sm flex flex-col items-center justify-center text-center max-w-xl mx-auto h-72">
-      <div className="w-12 h-12 bg-primary/10 dark:bg-primary/20 text-primary border border-primary/20 rounded-2xl flex items-center justify-center shadow-sm shrink-0 mb-4 animate-bounce" style={{ animationDuration: "3s" }}>
-        <Icon size={24} />
-      </div>
-      <h3 className="text-sm font-bold text-slate-855 dark:text-slate-100 uppercase tracking-wider font-heading">{item.title} Workspace</h3>
-      <p className="text-xs text-slate-400 dark:text-slate-550 mt-2 max-w-sm leading-relaxed font-sans">{item.desc}</p>
-      <div className="mt-5 text-[10px] font-bold uppercase tracking-widest text-primary bg-primary/5 px-2.5 py-1 rounded-full border border-primary/15 font-mono">
-        Demo Sandbox Mode (Active)
+    <div className="space-y-6">
+      <form
+        onSubmit={handleAddKey}
+        className="theme-transition bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
+      >
+        <div>
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Provider</label>
+          <select
+            value={provider}
+            onChange={(e) => setProvider(e.target.value)}
+            className="w-full bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 outline-none"
+          >
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic</option>
+            <option value="google">Google Gemini</option>
+            <option value="azure">Azure OpenAI</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Label</label>
+          <input
+            type="text"
+            required
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            placeholder="e.g. Prod Gateway Key"
+            className="w-full bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Secret Key</label>
+          <input
+            type="password"
+            required
+            value={rawKey}
+            onChange={(e) => setRawKey(e.target.value)}
+            placeholder="sk-..."
+            className="w-full bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 font-mono outline-none"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={submitting}
+          className="px-4 py-2 bg-primary text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 hover:opacity-90 disabled:opacity-50 cursor-pointer"
+        >
+          <Plus size={14} /> {submitting ? "Adding..." : "Add Key"}
+        </button>
+      </form>
+
+      <div className="theme-transition bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
+        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-2">
+            <KeyRound size={14} className="text-primary" /> Stored API Keys ({keys.length})
+          </h3>
+          <button onClick={() => void loadKeys()} className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-1 cursor-pointer">
+            <RefreshCw size={12} /> Refresh
+          </button>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50 dark:bg-[#10131a]/60 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <th className="py-3 px-4">Label</th>
+                <th className="py-3 px-4">Provider</th>
+                <th className="py-3 px-4">Masked Key</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Requests</th>
+                <th className="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/40 text-xs text-slate-700 dark:text-slate-300">
+              {loading && keys.length === 0 ? (
+                <tr><td colSpan={6} className="py-8 text-center text-slate-500">Loading keys...</td></tr>
+              ) : keys.length === 0 ? (
+                <tr><td colSpan={6} className="py-8 text-center text-slate-500">No API keys configured yet.</td></tr>
+              ) : (
+                keys.map((k) => (
+                  <tr key={k.id} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                    <td className="py-3 px-4 font-semibold text-slate-900 dark:text-slate-100">{k.label}</td>
+                    <td className="py-3 px-4 uppercase font-mono text-[11px]">{k.provider}</td>
+                    <td className="py-3 px-4 font-mono text-[11px] text-slate-500 dark:text-slate-400">{k.maskedKey}</td>
+                    <td className="py-3 px-4">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${k.status === "active" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-red-500/10 text-red-500"}`}>
+                        {k.status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono">{k.requestCount ?? 0}</td>
+                    <td className="py-3 px-4 text-right space-x-2">
+                      {k.status === "active" && (
+                        <button onClick={() => void handleRevoke(k.id)} className="px-2 py-1 rounded border border-amber-500/30 text-amber-600 dark:text-amber-400 text-[10px] font-bold hover:bg-amber-500/10 cursor-pointer">
+                          Revoke
+                        </button>
+                      )}
+                      <button onClick={() => void handleDelete(k.id)} className="px-2 py-1 rounded border border-red-500/30 text-red-500 text-[10px] font-bold hover:bg-red-500/10 cursor-pointer">
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
+}
+
+// ─── F. SECURITY FEED ───
+interface FeedIncident {
+  id: string;
+  timestamp: string;
+  userId?: string;
+  username?: string;
+  hostname?: string;
+  riskLevel?: string;
+  riskScore?: number;
+  action?: string;
+  incidentType?: string;
+  model?: string;
+  destination?: string;
+  originalEntity?: string;
+  blocked?: boolean;
+}
+
+function SecurityFeedView() {
+  const [events, setEvents] = useState<FeedIncident[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [riskFilter, setRiskFilter] = useState("all");
+  const [search, setSearch] = useState("");
+
+  const loadFeed = async () => {
+    setLoading(true);
+    try {
+      const data = await secureFetch<{ incidents?: FeedIncident[]; events?: FeedIncident[] } | FeedIncident[]>("/api/v1/incidents");
+      const list = Array.isArray(data) ? data : (data.incidents ?? data.events ?? []);
+      setEvents(list);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to load security feed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      void loadFeed();
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  const getRisk = (ev: FeedIncident): "critical" | "high" | "medium" | "low" => {
+    if (ev.riskLevel === "critical" || (ev.riskScore ?? 0) >= 80) return "critical";
+    if (ev.riskLevel === "high" || (ev.riskScore ?? 0) >= 60) return "high";
+    if (ev.riskLevel === "medium" || (ev.riskScore ?? 0) >= 35) return "medium";
+    return "low";
+  };
+
+  const filtered = useMemo(() => {
+    return events.filter((ev) => {
+      const risk = getRisk(ev);
+      const matchesRisk = riskFilter === "all" || risk === riskFilter;
+      const hay = `${ev.username ?? ev.userId ?? ""} ${ev.hostname ?? ""} ${ev.incidentType ?? ev.action ?? ""} ${ev.destination ?? ev.model ?? ""} ${ev.originalEntity ?? ""}`.toLowerCase();
+      return matchesRisk && (!search.trim() || hay.includes(search.trim().toLowerCase()));
+    });
+  }, [events, riskFilter, search]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col md:flex-row gap-3 items-center justify-between theme-transition bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 p-4 rounded-xl shadow-sm">
+        <div className="flex flex-wrap gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+          {["all", "critical", "high", "medium", "low"].map((r) => (
+            <button
+              key={r}
+              onClick={() => setRiskFilter(r)}
+              className={`px-3 py-1 rounded-md text-xs font-bold capitalize cursor-pointer transition-colors ${
+                riskFilter === r
+                  ? "bg-white dark:bg-[#10131a] text-slate-900 dark:text-primary shadow-sm"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+              }`}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 w-full md:w-auto">
+          <div className="relative flex-1 md:w-72">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Filter user, host, entity, model…"
+              className="w-full bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-slate-800 rounded-lg py-1.5 pl-9 pr-3 text-xs text-slate-900 dark:text-slate-100 outline-none"
+            />
+          </div>
+          <button onClick={() => void loadFeed()} className="px-3 py-1.5 border border-slate-200 dark:border-slate-800 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer">
+            <RefreshCw size={14} />
+          </button>
+        </div>
+      </div>
+
+      <div className="theme-transition bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
+        <div className="divide-y divide-slate-100 dark:divide-slate-800/50">
+          {loading && filtered.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-500">Loading security feed...</div>
+          ) : filtered.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-500">No security events match your filters.</div>
+          ) : (
+            filtered.map((ev) => {
+              const risk = getRisk(ev);
+              const badgeClass =
+                risk === "critical" ? "bg-red-500/15 text-red-500" :
+                risk === "high" ? "bg-amber-500/15 text-amber-600 dark:text-amber-400" :
+                risk === "medium" ? "bg-blue-500/15 text-blue-600 dark:text-blue-400" :
+                "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400";
+              return (
+                <div key={ev.id} className="p-4 flex items-center justify-between gap-4 hover:bg-slate-50 dark:hover:bg-white/5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${badgeClass}`}>{risk}</span>
+                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100 capitalize truncate">
+                        {(ev.incidentType || ev.action || "Security Event").replace(/_/g, " ")}
+                      </span>
+                      {ev.blocked && <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[9px] font-bold">BLOCKED</span>}
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 truncate">
+                      Actor: <span className="font-medium text-slate-800 dark:text-slate-200">{ev.username || ev.userId || "unknown"}</span>
+                      {ev.hostname ? <> · Host: <span className="font-mono">{ev.hostname}</span></> : null}
+                      {(ev.destination || ev.model) ? <> · Target: <span className="font-mono">{ev.destination || ev.model}</span></> : null}
+                    </p>
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono shrink-0">
+                    {ev.timestamp ? new Date(ev.timestamp).toLocaleString() : "—"}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── G. MODEL REGISTRY ───
+function ModelsRegistryView() {
+  const [models, setModels] = useState<ModelDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [name, setName] = useState("");
+  const [provider, setProvider] = useState("openai");
+  const [type, setType] = useState<"cloud" | "local">("cloud");
+  const [endpoint, setEndpoint] = useState("https://api.openai.com/v1");
+
+  const loadModels = async () => {
+    setLoading(true);
+    try {
+      const data = await secureFetch<{ models?: ModelDTO[] } | ModelDTO[]>("/api/v1/models");
+      setModels(Array.isArray(data) ? data : (data.models ?? []));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to load model registry");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      void loadModels();
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    try {
+      await secureFetch("/api/v1/models", {
+        method: "POST",
+        body: JSON.stringify({ name: name.trim(), provider, type, endpoint: endpoint.trim() }),
+      });
+      toast.success(`Model "${name.trim()}" registered`);
+      setName("");
+      await loadModels();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to add model");
+    }
+  };
+
+  const handleToggle = async (m: ModelDTO) => {
+    const nextStatus = m.status === "active" ? "killed" : "active";
+    try {
+      await secureFetch("/api/v1/models", {
+        method: "PATCH",
+        body: JSON.stringify({ id: m.id, status: nextStatus }),
+      });
+      toast.success(`${m.name} marked ${nextStatus}`);
+      await loadModels();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update model");
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await secureFetch(`/api/v1/models?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      toast.success("Model removed");
+      setModels((prev) => prev.filter((m) => m.id !== id));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete model");
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <form
+        onSubmit={handleAdd}
+        className="theme-transition bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm grid grid-cols-1 md:grid-cols-5 gap-3 items-end"
+      >
+        <div>
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Model Name</label>
+          <input
+            type="text"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="gpt-4o"
+            className="w-full bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Provider</label>
+          <input
+            type="text"
+            value={provider}
+            onChange={(e) => setProvider(e.target.value)}
+            className="w-full bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Type</label>
+          <select
+            value={type}
+            onChange={(e) => setType(e.target.value as "cloud" | "local")}
+            className="w-full bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 outline-none"
+          >
+            <option value="cloud">Cloud</option>
+            <option value="local">Local</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Endpoint</label>
+          <input
+            type="text"
+            value={endpoint}
+            onChange={(e) => setEndpoint(e.target.value)}
+            className="w-full bg-slate-50 dark:bg-black/20 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 outline-none"
+          />
+        </div>
+        <button type="submit" className="px-4 py-2 bg-primary text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 hover:opacity-90 cursor-pointer">
+          <Plus size={14} /> Register Model
+        </button>
+      </form>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {loading && models.length === 0 ? (
+          <div className="col-span-full p-8 text-center text-xs text-slate-500">Loading models...</div>
+        ) : models.length === 0 ? (
+          <div className="col-span-full p-8 text-center text-xs text-slate-500">No models registered.</div>
+        ) : (
+          models.map((m) => (
+            <div key={m.id} className="theme-transition bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm flex flex-col justify-between gap-4">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">{m.name}</h4>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${m.status === "active" ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-red-500/10 text-red-500"}`}>
+                    {m.status}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">{m.provider} · {m.type}</p>
+                <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-2 truncate">{m.endpoint}</p>
+              </div>
+              <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
+                <span className="text-[11px] font-mono text-slate-500">{m.latency}ms · {m.requests24h ?? 0} req/24h</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => void handleToggle(m)}
+                    className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+                  >
+                    {m.status === "active" ? "Disable" : "Enable"}
+                  </button>
+                  <button
+                    onClick={() => void handleDelete(m.id)}
+                    className="p-1.5 rounded border border-red-500/30 text-red-500 hover:bg-red-500/10 cursor-pointer"
+                    aria-label="Delete model"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── H. PRIVATE LLMS WRAPPER ───
+function PrivateLLMConsoleWrapper() {
+  const [llms, setLlms] = useState<PrivateLLMDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const loadLlms = async () => {
+    setLoading(true);
+    try {
+      const data = await secureFetch<{ llms?: PrivateLLMDTO[] } | PrivateLLMDTO[]>("/api/v1/private-llms");
+      setLlms(Array.isArray(data) ? data : (data.llms ?? []));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to load private LLMs");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      void loadLlms();
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  return <PrivateLLMView llms={llms} loading={loading} onRefresh={() => void loadLlms()} />;
 }
 
 export default function ConsoleOverviewPage() {

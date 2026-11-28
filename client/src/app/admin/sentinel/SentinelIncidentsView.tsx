@@ -57,9 +57,14 @@ export default function SentinelIncidentsView() {
   };
 
   useEffect(() => {
-    load();
+    const id = requestAnimationFrame(() => {
+      void load();
+    });
     const t = setInterval(load, 5000);
-    return () => clearInterval(t);
+    return () => {
+      cancelAnimationFrame(id);
+      clearInterval(t);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -22,7 +22,7 @@ export default function SecureChatInput({ onSend }: { onSend: (msg: string) => v
   // Ghost Redactor: Highlights PII in the background overlay
   const renderGhostText = (content: string) => {
     // 1. First, escape the content to prevent XSS
-    let escaped = content
+    const escaped = content
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")

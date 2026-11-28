@@ -10,12 +10,22 @@ import {
 import { Panel, StatCard, StatSkeleton, Skeleton, EmptyState } from "./components";
 import { apiFetch } from "../../lib/shared-types";
 
+interface MeteringRecord {
+  id: string;
+  timestamp: string;
+  userId: string;
+  department: string;
+  model: string;
+  totalTokens: number;
+  costUsd: number;
+}
+
 interface CostData {
   totalSpend: number;
   byModel: Record<string, { tokens: number; cost: number; requests: number }>;
   byDepartment: Record<string, { tokens: number; cost: number; requests: number }>;
   byUser: Record<string, { tokens: number; cost: number; requests: number }>;
-  recentRecords: any[];
+  recentRecords: MeteringRecord[];
 }
 
 export default function CostAnalyticsView() {
@@ -151,15 +161,15 @@ export default function CostAnalyticsView() {
                     <th className="pb-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-right">Cost</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                   {data.recentRecords.map((r) => (
-                    <tr key={r.id} className="hover:bg-slate-50/30 transition-colors">
-                      <td className="py-3 pr-4 text-[10px] font-mono text-slate-500 tabular-nums">{new Date(r.timestamp).toLocaleTimeString()}</td>
-                      <td className="py-3 pr-4 text-[11px] font-bold text-slate-700 uppercase leading-none">{r.userId}</td>
-                      <td className="py-3 pr-4 text-[10px] text-slate-400 uppercase tracking-tighter">{r.department}</td>
-                      <td className="py-3 pr-4 text-[11px] font-mono text-slate-500">{r.model}</td>
-                      <td className="py-3 pr-4 text-[11px] font-mono text-slate-500 tabular-nums">{r.totalTokens.toLocaleString()}</td>
-                      <td className="py-3 text-[11px] font-mono font-bold text-emerald-400 text-right tabular-nums">${r.costUsd.toFixed(5)}</td>
+                    <tr key={r.id} className="hover:bg-slate-50/30 dark:hover:bg-slate-800/40 transition-colors">
+                      <td className="py-3 pr-4 text-[10px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">{new Date(r.timestamp).toLocaleTimeString()}</td>
+                      <td className="py-3 pr-4 text-[11px] font-bold text-slate-700 dark:text-slate-200 uppercase leading-none">{r.userId}</td>
+                      <td className="py-3 pr-4 text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-tighter">{r.department}</td>
+                      <td className="py-3 pr-4 text-[11px] font-mono text-slate-600 dark:text-slate-300">{r.model}</td>
+                      <td className="py-3 pr-4 text-[11px] font-mono text-slate-600 dark:text-slate-300 tabular-nums">{r.totalTokens.toLocaleString()}</td>
+                      <td className="py-3 text-[11px] font-mono font-bold text-emerald-600 dark:text-emerald-400 text-right tabular-nums">${r.costUsd.toFixed(5)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+const apiBackend = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
@@ -12,6 +14,15 @@ const nextConfig: NextConfig = {
   output: process.env.NEXT_PUBLIC_BUILD_MODE === "export" ? "export" : undefined,
   images: {
     unoptimized: true,
+  },
+  async rewrites() {
+    if (process.env.NEXT_PUBLIC_BUILD_MODE === "export") return [];
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${apiBackend}/api/:path*`,
+      },
+    ];
   },
   async headers() {
     if (process.env.NEXT_PUBLIC_BUILD_MODE === "export") return [];

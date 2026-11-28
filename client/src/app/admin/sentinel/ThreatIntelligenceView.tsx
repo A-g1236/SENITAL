@@ -1,106 +1,153 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend } from "recharts";
-import { ShieldAlert, Activity, Globe, Crosshair, AlertTriangle } from "lucide-react";
-import { Panel, Skeleton } from "../components";
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  Legend,
+} from "recharts";
+import { Activity, Globe, Crosshair, AlertTriangle, ShieldCheck } from "lucide-react";
+import { Panel, Skeleton, EmptyState } from "../components";
 import { sentinelFetch } from "./api";
+import type { SentinelIncident, SentinelStats } from "./types";
 
-// Mock data generator for the threat intel feed since we don't have a live feed backend
-function generateMockTimeSeriesData() {
-  const data = [];
-  const now = new Date();
-  for (let i = 30; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(d.getDate() - i);
-    data.push({
-      date: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-      malware: Math.floor(Math.random() * 50) + 10,
-      phishing: Math.floor(Math.random() * 80) + 20,
-      exploits: Math.floor(Math.random() * 30),
-      total: 0
-    });
-  }
-  data.forEach(d => { d.total = d.malware + d.phishing + d.exploits; });
-  return data;
+interface ShadowAIEntry {
+  id: string;
+  name: string;
+  domains: string[];
+  riskLevel: string;
+  blocked: boolean;
+  detections: number;
+  lastDetectedAt: string | null;
 }
 
 export default function ThreatIntelligenceView() {
-  const [data, setData] = useState<any[]>([]);
+  const [incidents, setIncidents] = useState<SentinelIncident[]>([]);
+  const [stats, setStats] = useState<SentinelStats | null>(null);
+  const [shadowApps, setShadowApps] = useState<ShadowAIEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Simulate network delay for threat feed
-    const timer = setTimeout(() => {
-      setData(generateMockTimeSeriesData());
-      setLoading(false);
-    }, 1000);
-    return () => clearTimeout(timer);
+    let active = true;
+    async function loadLive() {
+      try {
+        const [incRes, statRes, saiRes] = await Promise.all([
+          sentinelFetch<{ incidents: SentinelIncident[] }>("/incidents?limit=200"),
+          sentinelFetch<SentinelStats>("/stats"),
+          sentinelFetch<{ apps: ShadowAIEntry[] }>("/shadow-ai/catalog"),
+        ]);
+        if (!active) return;
+        setIncidents(incRes.incidents || []);
+        setStats(statRes);
+        setShadowApps(saiRes.apps || []);
+      } catch (err) {
+        console.error("Threat intel load error:", err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadLive();
+    const timer = setInterval(loadLive, 10000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }, []);
+
+  const chartData = useMemo(() => {
+    const byDay: Record<string, { date: string; blocked: number; logged: number; total: number }> = {};
+    for (const inc of incidents) {
+      const label = new Date(inc.timestamp).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+      });
+      if (!byDay[label]) byDay[label] = { date: label, blocked: 0, logged: 0, total: 0 };
+      if (inc.blocked) byDay[label].blocked += 1;
+      else byDay[label].logged += 1;
+      byDay[label].total += 1;
+    }
+    return Object.values(byDay).slice(-14);
+  }, [incidents]);
+
+  const criticalCount = incidents.filter((i) => i.riskScore >= 80).length;
+  const blockedDomainsCount = shadowApps.filter((a) => a.blocked).reduce((s, a) => s + a.domains.length, 0);
+  const threatLevel =
+    criticalCount >= 5 ? "CRITICAL" : criticalCount >= 1 ? "ELEVATED" : "GUARDED";
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
-      
-      {/* Header Banner */}
-      <div className="bg-gradient-to-r from-slate-50 to-slate-100 dark:from-slate-900/50 dark:to-slate-800/50 rounded-xl p-6 border border-slate-200 dark:border-border shadow-sm dark:shadow-lg relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl" />
-        <div className="absolute bottom-0 left-0 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl" />
-        
+      <div className="bg-gradient-to-r from-slate-50 to-slate-100 dark:from-slate-900/50 dark:to-slate-800/50 rounded-xl p-6 border border-slate-200 dark:border-border shadow-sm relative overflow-hidden">
         <div className="relative z-10">
           <div className="flex items-center gap-3 mb-2">
             <Globe className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
-            <h2 className="text-xl font-bold text-slate-800 dark:text-white">Global Threat Intelligence</h2>
+            <h2 className="text-xl font-bold text-slate-800 dark:text-white">
+              Live Threat &amp; Shadow AI Intelligence
+            </h2>
           </div>
           <p className="text-sm text-slate-500 dark:text-slate-300 max-w-2xl mb-6">
-            Live telemetry and predictive analytics for emerging security threats across the fleet.
+            Real-time telemetry aggregated from endpoint DLP sensors, Shadow AI domain blocks, and gateway redaction events.
           </p>
-          
-          <div className="grid grid-cols-4 gap-4">
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div className="bg-white dark:bg-card rounded-lg p-4 border border-slate-200 dark:border-border shadow-sm">
-              <div className="text-[10px] uppercase font-bold text-slate-400 dark:text-muted-foreground mb-1">Threat Level</div>
-              <div className="text-2xl font-bold text-amber-500 dark:text-amber-400">ELEVATED</div>
+              <div className="text-[10px] uppercase font-bold text-slate-400 mb-1">Threat Posture</div>
+              <div className="text-2xl font-bold text-amber-500">{threatLevel}</div>
             </div>
             <div className="bg-white dark:bg-card rounded-lg p-4 border border-slate-200 dark:border-border shadow-sm">
-              <div className="text-[10px] uppercase font-bold text-slate-400 dark:text-muted-foreground mb-1">Active Campaigns</div>
-              <div className="text-2xl font-bold text-slate-800 dark:text-white">14</div>
+              <div className="text-[10px] uppercase font-bold text-slate-400 mb-1">Blocked Attempts</div>
+              <div className="text-2xl font-bold tabular-nums text-slate-800 dark:text-white">
+                {stats?.blockedTotal ?? 0}
+              </div>
             </div>
             <div className="bg-white dark:bg-card rounded-lg p-4 border border-slate-200 dark:border-border shadow-sm">
-              <div className="text-[10px] uppercase font-bold text-slate-400 dark:text-muted-foreground mb-1">Blocked IPs</div>
-              <div className="text-2xl font-bold tabular-nums text-slate-800 dark:text-white">4,291</div>
+              <div className="text-[10px] uppercase font-bold text-slate-400 mb-1">Blocked AI Domains</div>
+              <div className="text-2xl font-bold tabular-nums text-slate-800 dark:text-white">
+                {blockedDomainsCount}
+              </div>
             </div>
             <div className="bg-white dark:bg-card rounded-lg p-4 border border-slate-200 dark:border-border shadow-sm">
-              <div className="text-[10px] uppercase font-bold text-slate-400 dark:text-muted-foreground mb-1">Zero-Day Signatures</div>
-              <div className="text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">+12</div>
+              <div className="text-[10px] uppercase font-bold text-slate-400 mb-1">Avg Risk Score</div>
+              <div className="text-2xl font-bold tabular-nums text-emerald-600">
+                {stats?.avgRiskScore ?? 0}
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Charts Grid */}
-      <div className="grid grid-cols-2 gap-6">
-        
-        <Panel title="30-Day Threat Volume" icon={<Activity className="w-3.5 h-3.5" />}>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Panel title="Live Incident Trend" icon={<Activity className="w-3.5 h-3.5" />}>
           {loading ? (
             <div className="h-64 flex items-center justify-center">
               <Skeleton className="w-full h-full rounded-lg" />
             </div>
+          ) : chartData.length === 0 ? (
+            <EmptyState
+              icon={<ShieldCheck className="w-6 h-6" />}
+              title="No threat events recorded yet"
+              description="Trend charts populate automatically as endpoint agents report DLP or Shadow AI detections."
+            />
           ) : (
             <div className="h-64 w-full pt-4">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={data}>
+                <AreaChart data={chartData}>
                   <defs>
                     <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#ef4444" stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor="#ef4444" stopOpacity={0}/>
+                      <stop offset="5%" stopColor="#ef4444" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#94a3b8' }} tickLine={false} axisLine={false} />
-                  <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} tickLine={false} axisLine={false} />
-                  <Tooltip 
-                    contentStyle={{ borderRadius: '8px', border: '1px solid var(--border)', backgroundColor: 'var(--card)', color: 'var(--foreground)', fontSize: '12px' }}
-                    itemStyle={{ fontSize: '12px', fontWeight: 'bold' }}
-                  />
+                  <XAxis dataKey="date" tick={{ fontSize: 10, fill: "#94a3b8" }} tickLine={false} axisLine={false} />
+                  <YAxis tick={{ fontSize: 10, fill: "#94a3b8" }} tickLine={false} axisLine={false} />
+                  <Tooltip />
                   <Area type="monotone" dataKey="total" stroke="#ef4444" fillOpacity={1} fill="url(#colorTotal)" strokeWidth={2} />
                 </AreaChart>
               </ResponsiveContainer>
@@ -108,59 +155,81 @@ export default function ThreatIntelligenceView() {
           )}
         </Panel>
 
-        <Panel title="Attack Vector Distribution" icon={<Crosshair className="w-3.5 h-3.5" />}>
+        <Panel title="Blocked vs Logged Detections" icon={<Crosshair className="w-3.5 h-3.5" />}>
           {loading ? (
             <div className="h-64 flex items-center justify-center">
               <Skeleton className="w-full h-full rounded-lg" />
             </div>
+          ) : chartData.length === 0 ? (
+            <EmptyState
+              icon={<Crosshair className="w-6 h-6" />}
+              title="No enforcement breakdown yet"
+              description="Blocked vs logged detections will appear here once events arrive."
+            />
           ) : (
             <div className="h-64 w-full pt-4">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.slice(-7)}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
-                  <XAxis dataKey="date" tick={{ fontSize: 10, fill: '#94a3b8' }} tickLine={false} axisLine={false} />
-                  <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} tickLine={false} axisLine={false} />
-                  <Tooltip 
-                    contentStyle={{ borderRadius: '8px', border: '1px solid var(--border)', backgroundColor: 'var(--card)', color: 'var(--foreground)', fontSize: '12px' }}
-                    cursor={{ fill: 'var(--muted)' }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '10px' }} />
-                  <Bar dataKey="phishing" stackId="a" fill="#3b82f6" radius={[0, 0, 4, 4]} />
-                  <Bar dataKey="malware" stackId="a" fill="#f59e0b" />
-                  <Bar dataKey="exploits" stackId="a" fill="#ef4444" radius={[4, 4, 0, 0]} />
+                <BarChart data={chartData}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="date" tick={{ fontSize: 10, fill: "#94a3b8" }} tickLine={false} axisLine={false} />
+                  <YAxis tick={{ fontSize: 10, fill: "#94a3b8" }} tickLine={false} axisLine={false} />
+                  <Tooltip />
+                  <Legend wrapperStyle={{ fontSize: "10px" }} />
+                  <Bar dataKey="blocked" stackId="a" fill="#ef4444" radius={[0, 0, 4, 4]} />
+                  <Bar dataKey="logged" stackId="a" fill="#f59e0b" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           )}
         </Panel>
-
       </div>
 
-      <Panel title="Live IoC Feed (Indicators of Compromise)" icon={<AlertTriangle className="w-3.5 h-3.5" />}>
-        <div className="divide-y divide-slate-100 dark:divide-border">
-          {[
-            { type: "IP Address", value: "185.153.196.22", source: "CISA", confidence: "High", time: "10 min ago" },
-            { type: "File Hash", value: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", source: "VirusTotal", confidence: "Critical", time: "25 min ago" },
-            { type: "Domain", value: "secure-auth-update.net", source: "Internal Sandbox", confidence: "High", time: "1 hour ago" },
-            { type: "Registry Key", value: "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\Updater", source: "CrowdStrike", confidence: "Medium", time: "3 hours ago" },
-          ].map((ioc, i) => (
-            <div key={i} className="flex items-center justify-between py-3">
-              <div className="flex items-center gap-3">
-                <div className={`w-2 h-2 rounded-full ${ioc.confidence === 'Critical' ? 'bg-rose-500' : ioc.confidence === 'High' ? 'bg-amber-500' : 'bg-blue-500'}`} />
-                <div>
-                  <div className="text-xs font-bold text-slate-800 dark:text-foreground font-mono">{ioc.value}</div>
-                  <div className="text-[10px] text-slate-500 dark:text-muted-foreground">{ioc.type} · Source: {ioc.source}</div>
+      <Panel title="Detected Shadow AI Services & Live Indicators" icon={<AlertTriangle className="w-3.5 h-3.5" />}>
+        {incidents.length === 0 ? (
+          <EmptyState
+            icon={<ShieldCheck className="w-6 h-6" />}
+            title="No active indicators"
+            description="No live Shadow AI or data exfiltration indicators have been triggered yet."
+          />
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {incidents.slice(0, 8).map((inc) => (
+              <div key={inc.id} className="flex items-center justify-between py-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      inc.riskScore >= 80
+                        ? "bg-rose-500"
+                        : inc.riskScore >= 60
+                        ? "bg-amber-500"
+                        : "bg-blue-500"
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-800 font-mono truncate">
+                      {inc.destination || inc.source} — {inc.incidentType}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      {inc.username}@{inc.hostname} · Risk {inc.riskScore}/100
+                    </div>
+                  </div>
+                </div>
+                <div className="text-right shrink-0 ml-4">
+                  <div
+                    className={`text-[10px] font-bold uppercase ${
+                      inc.blocked ? "text-rose-500" : "text-amber-500"
+                    }`}
+                  >
+                    {inc.blocked ? "Blocked" : "Logged"}
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    {new Date(inc.timestamp).toLocaleTimeString()}
+                  </div>
                 </div>
               </div>
-              <div className="text-right">
-                <div className={`text-[10px] font-bold uppercase ${ioc.confidence === 'Critical' ? 'text-rose-500' : ioc.confidence === 'High' ? 'text-amber-500' : 'text-blue-500'}`}>
-                  {ioc.confidence} Confidence
-                </div>
-                <div className="text-[10px] text-slate-400 dark:text-muted-foreground">{ioc.time}</div>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </Panel>
     </motion.div>
   );

@@ -12,6 +12,11 @@ from typing import Callable
 
 log = logging.getLogger("sentinel.active_window")
 
+def is_shadow_ai_window(title: str, domains=None, apps=None) -> bool:
+    """Recognize known AI services from a browser URL or foreground title."""
+    from .local_detector import contains_shadow_ai_reference
+    return contains_shadow_ai_reference(title or "", domains=domains, apps=apps)
+
 try:
     import pygetwindow as gw
 except ImportError:

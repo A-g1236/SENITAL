@@ -15,8 +15,8 @@ const headingFont = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "SecureBox AI | Cyber Gateway",
-  description: "Enterprise Secure AI Proxy & Data Mitigation",
+  title: "SENITAL | Enterprise AI-DLP & Shadow AI Gateway",
+  description: "Enterprise AI Data Loss Prevention, Shadow AI Blocker & Endpoint Security Platform",
 };
 
 export default function RootLayout({

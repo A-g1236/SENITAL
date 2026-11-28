@@ -1,4 +1,4 @@
-# SENITAL Decoupled Stack
+﻿# SENITAL Decoupled Stack
 #
 #   server:  FastAPI Unified Backend (:8000)
 #   client:  Next.js Standalone Frontend (:3000)
@@ -11,9 +11,23 @@ services:
     environment:
       ENVIRONMENT: production
       PORT: 8000
-      ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      ALLOWED_ORIGINS: https://your-domain.com
       DATABASE_URL: sqlite:///./sentinel_aidlp.db
-      JWT_SECRET: super-secret-jwt-key-change-this-in-production-2026!
+      # Secrets resolved from mounted files — never hardcode in compose
+      JWT_SECRET: file:///run/secrets/jwt_secret
+      X_SENTINEL_AGENT_KEY: file:///run/secrets/agent_key
+      VAULT_MASTER_KEY: file:///run/secrets/vault_key
+      # TLS / mTLS
+      TLS_CERT_FILE: /certs/server.crt
+      TLS_KEY_FILE: /certs/server.key
+      TLS_CA_FILE: /certs/ca.crt
+      TLS_REQUIRE_CLIENT_CERT: "true"
+    secrets:
+      - jwt_secret
+      - agent_key
+      - vault_key
+    volumes:
+      - ./certs:/certs:ro
 
   client:
     build: ./client
@@ -22,4 +36,12 @@ services:
     ports:
       - "3000:80"
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_API_URL: https://your-domain.com:8000
+
+secrets:
+  jwt_secret:
+    file: ./secrets/jwt_secret.txt
+  agent_key:
+    file: ./secrets/agent_key.txt
+  vault_key:
+    file: ./secrets/vault_key.txt
